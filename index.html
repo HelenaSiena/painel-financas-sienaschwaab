@@ -3387,13 +3387,14 @@
      */
     function calcCaixa(db) {
       const cfg = db.config || {};
-      const temNovo = cfg.Caixa_Helena !== undefined && cfg.Caixa_Helena !== '';
+      // Sem ajuste: saldo Itaú (17/12) + Premiaflex (19/12), que já incluem os lançamentos até 19/12.
+      const ajustado = !!Number(cfg.Caixa_Ajuste_Ts || 0);
       const r = {
-        Helena: temNovo ? Number(cfg.Caixa_Helena || 0) : Number(cfg.Saldo_Itau_17_12 || 0) + Number(cfg.Saldo_Premiaflex_19_12 || 0),
-        Eduardo: Number(cfg.Caixa_Eduardo || 0)
+        Helena: ajustado ? Number(cfg.Caixa_Helena_Base || 0) : Number(cfg.Saldo_Itau_17_12 || 0) + Number(cfg.Saldo_Premiaflex_19_12 || 0),
+        Eduardo: ajustado ? Number(cfg.Caixa_Eduardo_Base || 0) : 0
       };
-      const dataBase = String(cfg.Caixa_Data_Base || '2026-12-21');
-      const ts = Number(cfg.Caixa_Base_Ts || 0);
+      const dataBase = ajustado ? String(cfg.Caixa_Ajuste_Data || '') : '2026-12-19';
+      const ts = ajustado ? Number(cfg.Caixa_Ajuste_Ts) : 0;
       const cartoes = ((db.listas || {}).Cartao) || [];
       const conta = x => { const c = Number(x.Criado_Em || 0); const d = String(x.Data || '').slice(0, 10); return c ? (c > ts && d >= dataBase) : d > dataBase; };
       const soma = (u, v) => { const k = pessoaChave(u); if (k === 'Casal') { r.Helena += v / 2; r.Eduardo += v / 2; } else r[k] += v; };
@@ -3503,7 +3504,9 @@
           tetoMercado: Number(cfg.Teto_Mercado || 0),
           tetoPod: Number(cfg.Teto_Pod || 0),
           emailHelena: cfg.Email_Helena || '',
-          emailEduardo: cfg.Email_Eduardo || ''
+          emailEduardo: cfg.Email_Eduardo || '',
+          caixaAjusteTs: Number(cfg.Caixa_Ajuste_Ts || 0),
+          caixaAjusteData: cfg.Caixa_Ajuste_Data || ''
         },
         kpis: {
           caixaConhecido: saldoCaixa,
@@ -3844,20 +3847,22 @@
               resolve(buildDashboardFromDb(db));
               return;
             }
-            if (fnName === 'updateConfigValue' && (args[0] === 'Caixa_Helena' || args[0] === 'Caixa_Eduardo')) {
+            if (fnName === 'ajustarCaixa') {
+              // Acerta o caixa de uma pessoa com o saldo real; o da outra continua igual. Daqui para frente segue pelos lançamentos.
+              const p = args[0] || {};
               const atual = calcCaixa(db);
-              db.config.Caixa_Helena = atual.helena;
-              db.config.Caixa_Eduardo = atual.eduardo;
-              db.config[args[0]] = Number(args[1] || 0);
-              db.config.Caixa_Base_Ts = Date.now();
-              db.config.Caixa_Data_Base = hojeIso();
+              db.config.Caixa_Helena_Base = atual.helena;
+              db.config.Caixa_Eduardo_Base = atual.eduardo;
+              db.config[p.pessoa === 'Eduardo' ? 'Caixa_Eduardo_Base' : 'Caixa_Helena_Base'] = Number(p.valor || 0);
+              db.config.Caixa_Ajuste_Ts = Date.now();
+              db.config.Caixa_Ajuste_Data = hojeIso();
               db.config.Ultima_Atualizacao = nowTimestampBr();
               saveLocalDb(db); resolve(buildDashboardFromDb(db)); return;
             }
             if (fnName === 'updateConfigValue') {
               const key = String(args[0] || '').trim();
               const val = args[1];
-              const isText = key === 'PIN_Acesso' || key.startsWith('Email_') || key.startsWith('Notif_') || key === 'App_URL' || key === 'Proximo_Venc_99Pay' || key === 'Ultima_Atualizacao' || key === 'Caixa_Data_Base';
+              const isText = key === 'PIN_Acesso' || key.startsWith('Email_') || key.startsWith('Notif_') || key === 'App_URL' || key === 'Proximo_Venc_99Pay' || key === 'Ultima_Atualizacao' || key === 'Caixa_Ajuste_Data';
               db.config[key] = isText ? String(val).trim() : Number(val || 0);
               db.config.Ultima_Atualizacao = nowTimestampBr();
               saveLocalDb(db);
@@ -4197,6 +4202,7 @@
       switchTab('overview');
       renderAll();
       executarAcaoApp();
+      armarVoltar();
     }
 
     // Ao abrir o app: se a sessão foi lembrada, mostra na hora a última cópia e depois busca novidades.
@@ -4373,6 +4379,7 @@
       });
 
       document.getElementById('floatingChatWrapper').classList.toggle('hidden', tab === 'mensagens');
+      if (tab !== 'overview') armarVoltar();
       if (tab === 'mensagens') {
         scrollChatToBottom('chatMessagesArea');
         marcarMsgsLidas();
@@ -5399,6 +5406,7 @@
       floatingChatOpen = typeof forceState === 'boolean' ? forceState : !floatingChatOpen;
       document.getElementById('floatingChatCard').classList.toggle('hidden', !floatingChatOpen);
       if (floatingChatOpen) {
+        armarVoltar();
         marcarMsgsLidas();
         scrollChatToBottom('floatingChatBody');
         document.getElementById('miniChatText').focus();
@@ -5613,7 +5621,28 @@
       document.getElementById('modalContent').innerHTML = html;
       desligarAutocompletar(document.getElementById('modalContent'));
       document.getElementById('modalBackdrop').classList.remove('hidden');
+      armarVoltar();
     }
+
+    /*
+     * Botão voltar do Android: o app guarda uma "entrada extra" no histórico. Ao voltar,
+     * fecha a janela aberta, depois o chat, depois volta para a Visão Geral. Na Visão Geral,
+     * avisa e só sai do app no segundo toque.
+     */
+    let voltarArmado = false;
+    function armarVoltar() {
+      if (voltarArmado || !document.getElementById('pinScreen').classList.contains('hidden')) return;
+      try { history.pushState({ ss: 'painel' }, ''); voltarArmado = true; } catch (e) {}
+    }
+    window.addEventListener('popstate', () => {
+      voltarArmado = false;
+      const modalAberto = !document.getElementById('modalBackdrop').classList.contains('hidden');
+      if (modalAberto) closeModal();
+      else if (floatingChatOpen) toggleFloatingChat(false);
+      else if (activeTab !== 'overview') switchTab('overview');
+      else { showToast('Toque em voltar de novo para sair do app.', 'info'); return; } // o próximo voltar fecha o app
+      armarVoltar();
+    });
 
     function closeModal() {
       document.getElementById('modalBackdrop').classList.add('hidden');
@@ -5651,8 +5680,6 @@
     function openConfigModal() {
       const c = appData.config;
       const fields = [
-        { key: 'Caixa_Helena', label: 'Caixa da Helena hoje (R$)', val: appData.kpis.caixaHelena },
-        { key: 'Caixa_Eduardo', label: 'Caixa do Eduardo hoje (R$)', val: appData.kpis.caixaEduardo },
         { key: 'Caixinha_PicPay', label: 'Caixinha PicPay: saldo inicial (R$)', val: c.caixinhaPicPay }
       ];
 
@@ -5684,6 +5711,22 @@
 
         <h4 class="card-title" style="margin:18px 0 6px;">Notificações no celular</h4>
         <div id="cfgNotif">${notifCfgHtml()}</div>
+
+        <h4 class="card-title" style="margin:18px 0 6px;">💰 Caixa</h4>
+        <div class="pin-cfg-card">
+          <p class="section-sub" style="margin:0 0 8px; line-height:1.45;">Atualiza sozinho: soma as entradas e desconta as despesas pagas na hora (Pix, débito) e o que vai para as caixinhas. Compra no cartão só desconta quando a fatura é paga. Use ✏️ só se o valor não bater com o banco.</p>
+          ${['Helena', 'Eduardo'].map(p => `
+            <div class="kpi-split" style="font-size:15px; align-items:center; margin-top:8px;">
+              <span>${p}</span>
+              <span style="display:flex; gap:8px; align-items:center;"><b class="tnum">${fmtBRL(p === 'Eduardo' ? appData.kpis.caixaEduardo : appData.kpis.caixaHelena)}</b>
+              <button type="button" class="pin-cfg-btn" style="padding:4px 10px;" onclick="document.getElementById('ajCx_${p}').classList.toggle('hidden')">✏️</button></span>
+            </div>
+            <form id="ajCx_${p}" onsubmit="return ajustarCaixa(event, '${p}');" class="cfg-form-row hidden">
+              <div class="cfg-field-wrap"><label class="field-label">Saldo real de ${p} hoje (R$)</label><input id="ajCxVal_${p}" type="number" step="0.01" required class="field-input tinted tnum"></div>
+              <button type="submit" class="btn-primary-sm">Salvar</button>
+            </form>`).join('')}
+          <p class="section-sub" style="margin:10px 0 0; font-size:12px;">${Number((appData.config || {}).caixaAjusteTs || 0) ? 'Último ajuste em ' + fmtDateBr(appData.config.caixaAjusteData) + '.' : 'Ponto de partida: saldo do Itaú (17/12) + Premiaflex (19/12).'}</p>
+        </div>
 
         <div class="cfg-list">
           ${fields.map(f => `
@@ -5953,6 +5996,18 @@
         appData = await callServer('salvarItemLista', cfgListaSel, valor, true);
         renderAll(); renderCfgLista(); showToast('Opção removida. Lançamentos antigos não mudam.', 'ok');
       } catch (err) { showToast('Erro: ' + err.message, 'err'); }
+    }
+
+    async function ajustarCaixa(e, pessoa) {
+      e.preventDefault();
+      const valor = Number(document.getElementById('ajCxVal_' + pessoa).value || 0);
+      try {
+        appData = await callServer('ajustarCaixa', { pessoa, valor });
+        renderAll();
+        closeModal();
+        showToast(`💰 Caixa de ${pessoa} ajustado para ${fmtBRL(valor)}. Daqui para frente ele segue os lançamentos.`, 'ok');
+      } catch (err) { showToast('Erro: ' + err.message, 'err'); }
+      return false;
     }
 
     async function saveCfg(e, key, inputId) {

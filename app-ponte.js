@@ -30,7 +30,7 @@
   function iniciarFirebase() {
     if (!fbOk || messaging || typeof firebase === 'undefined') return messaging;
     try {
-      firebase.initializeApp(C.firebase);
+      if (!firebase.apps.length) firebase.initializeApp(C.firebase); // o motor do Firestore pode já ter iniciado
       messaging = firebase.messaging();
       // Com o app aberto: mostra o aviso e já atualiza o painel (sem esperar a checagem de 45 s).
       messaging.onMessage((p) => {

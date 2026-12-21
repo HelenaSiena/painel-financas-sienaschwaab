@@ -1,6 +1,6 @@
 /* Service worker do app Painel SS: recebe as notificações do Firebase e guarda a "casca" para abrir rápido. */
-const VERSAO_CASCA = 'painel-ss-v5';
-const ARQUIVOS = ['./', 'index.html', 'config.js', 'app-ponte.js', 'manifest.webmanifest',
+const VERSAO_CASCA = 'painel-ss-v6';
+const ARQUIVOS = ['./', 'index.html', 'config.js', 'app-ponte.js', 'motor-firestore.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js', 'manifest.webmanifest',
   'firebase-app-compat.js', 'firebase-messaging-compat.js',
   'icon-192.png', 'icon-512.png', 'maskable-512.png', 'badge-96.png'];
 

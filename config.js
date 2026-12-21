@@ -16,5 +16,7 @@ self.PAINEL_CONFIG = {
     messagingSenderId: '257148801947',
     appId: '1:257148801947:web:4230cf918738b28dfb473e'
   },
+  // 'firestore': dados no Cloud Firestore, login por e-mail e senha (v6). Apague esta linha para voltar a usar a planilha.
+  modo: 'firestore',
   vapidKey: 'BOrX2yrItBzcty4tzut2XuB4EI--SKS9wkKvPG5vmWh80AnIBwGLpw4b7sOkiaHzP0GQKq9ekd33z1Oq91EKxCE'
 };

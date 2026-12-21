@@ -2574,12 +2574,19 @@
 
       <p class="pin-desc">
         Digite sua chave de acesso para sincronizar os saldos, lançamentos, metas e a central de mensagens.
-        <span style="display:block; margin-top:6px; font-size:11px; opacity:.6;">Versão do painel: 4.5</span>
+        <span style="display:block; margin-top:6px; font-size:11px; opacity:.6;">Versão do painel: 6.0</span>
       </p>
 
       <form id="pinForm" action="javascript:void(0)" onsubmit="if (typeof handleLogin === 'function') { return handleLogin(event); } return false;" class="pin-form">
+        <div id="emailWrap" class="hidden">
+          <label for="emailInput" class="pin-label">E-mail</label>
+          <div class="pin-input-wrap">
+            <span class="material-symbols-outlined pin-lock-icon">mail</span>
+            <input id="emailInput" type="email" inputmode="email" autocomplete="username" spellcheck="false" placeholder="seu e-mail" class="pin-input" style="text-transform:none;">
+          </div>
+        </div>
         <div>
-          <label for="pinInput" class="pin-label">PIN de Acesso</label>
+          <label for="pinInput" id="pinLabel" class="pin-label">PIN de Acesso</label>
           <div class="pin-input-wrap">
             <span class="material-symbols-outlined pin-lock-icon">lock</span>
             <input
@@ -3125,7 +3132,10 @@
 
   <script src="config.js"></script>
   <script src="firebase-app-compat.js"></script>
+  <script src="firebase-auth-compat.js"></script>
+  <script src="firebase-firestore-compat.js"></script>
   <script src="firebase-messaging-compat.js"></script>
+  <script src="motor-firestore.js"></script>
   <script src="app-ponte.js"></script>
   <script>
     /* =====================================================================
@@ -3135,8 +3145,10 @@
     // No Apps Script, google.script.run é usado sem nenhuma alteração.
     // v5.0: no app do GitHub, a tela chama o Apps Script por POST (endereço em config.js).
     const API_URL = (window.PAINEL_CONFIG && /\/exec$/.test(String(window.PAINEL_CONFIG.execUrl || ''))) ? window.PAINEL_CONFIG.execUrl : '';
-    const IS_API = !!API_URL && typeof google === 'undefined';
-    const IS_PREVIEW = typeof google === 'undefined' && !IS_API;
+    // v6.0: com motor-firestore.js carregado, os dados ficam no Firestore (tempo real) e o login é do Firebase.
+    const IS_FS = !!(window.SS_FS && window.SS_FS.ativo) && typeof google === 'undefined';
+    const IS_API = !!API_URL && typeof google === 'undefined' && !IS_FS;
+    const IS_PREVIEW = typeof google === 'undefined' && !IS_API && !IS_FS;
     const IS_GAS = !IS_PREVIEW; // "servidor de verdade" (Apps Script direto ou pela API)
     const STORAGE_KEY = 'ss_painel_preview_v3c';
     let sessionToken = '';
@@ -3297,6 +3309,7 @@
     }
 
     function loadLocalDb() {
+      if (IS_FS) return window.SS_FS.db;
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) return JSON.parse(raw);
@@ -3307,6 +3320,7 @@
     }
 
     function saveLocalDb(db) {
+      if (IS_FS) { window.SS_FS.salvar().catch(() => {}); return; }
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
       } catch (e) {}
@@ -3319,6 +3333,8 @@
     }
 
     function nextSeqId(arr, prefix) {
+      // No Firestore os dois celulares gravam ao mesmo tempo: o código precisa ser único.
+      if (IS_FS) return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       let max = 0;
       arr.forEach(item => {
         const m = String(item.ID || '').match(/(\d+)$/);
@@ -3328,6 +3344,17 @@
     }
 
     function buildDashboardFromDb(db) {
+      // No Firestore a tela recebe uma cópia: mudanças "otimistas" na tela não alteram os dados guardados.
+      const p = buildDashboardFromDbBase(IS_FS ? JSON.parse(JSON.stringify(db)) : db);
+      if (IS_FS) {
+        const nome = euSou();
+        p.user = { email: window.SS_FS.email(), name: nome };
+        p.notificacoes = window.SS_FS.notificacoes();
+        p.versao = '';
+      }
+      return p;
+    }
+    function buildDashboardFromDbBase(db) {
       const cfg = db.config || {};
       const commentsByLanc = {};
       (db.comentarios || []).forEach(c => {
@@ -3470,7 +3497,17 @@
 
     function callServerRaw_(fnName, ...args) {
       return new Promise((resolve, reject) => {
-        if (IS_GAS) {
+        if (IS_FS) {
+          // Funções que precisam do Apps Script (arquivos, notificações) ou só montam a tela.
+          if (window.SS_FS.especial(fnName)) {
+            window.SS_FS.chamar(fnName, args).then(r => resolve(r || buildDashboardFromDb(window.SS_FS.db)), reject);
+            return;
+          }
+          // As demais rodam aqui mesmo (bloco abaixo) e gravam no Firestore; depois avisa o outro celular.
+          const ok = resolve;
+          resolve = v => { try { window.SS_FS.aposAcao(fnName, args); } catch (e) {} ok(v); };
+        }
+        if (IS_GAS && !IS_FS) {
           let settled = false;
           const timer = setTimeout(() => {
             if (!settled) {
@@ -3725,7 +3762,7 @@
             if (fnName === 'updateConfigValue') {
               const key = String(args[0] || '').trim();
               const val = args[1];
-              const isText = key === 'PIN_Acesso' || key.startsWith('Email_') || key === 'Proximo_Venc_99Pay' || key === 'Ultima_Atualizacao';
+              const isText = key === 'PIN_Acesso' || key.startsWith('Email_') || key.startsWith('Notif_') || key === 'App_URL' || key === 'Proximo_Venc_99Pay' || key === 'Ultima_Atualizacao';
               db.config[key] = isText ? String(val).trim() : Number(val || 0);
               db.config.Ultima_Atualizacao = nowTimestampBr();
               saveLocalDb(db);
@@ -3914,6 +3951,23 @@
      * LOGIN PIN
      * ===================================================================== */
     function initEnvHint() {
+      if (IS_FS) {
+        document.getElementById('emailWrap').classList.remove('hidden');
+        document.getElementById('emailInput').required = true;
+        document.getElementById('pinLabel').textContent = 'Senha';
+        const pin = document.getElementById('pinInput');
+        pin.placeholder = 'Sua senha'; pin.setAttribute('autocomplete', 'current-password'); pin.setAttribute('autocapitalize', 'none'); pin.maxLength = 128;
+        const manter = document.getElementById('manterConectado');
+        if (manter && manter.parentElement) manter.parentElement.classList.add('hidden');
+        const desc = document.querySelector('.pin-desc');
+        if (desc && desc.firstChild) desc.firstChild.textContent = 'Entre com seu e-mail e senha do Painel SS. Depois disso, o app abre direto neste aparelho. ';
+        document.getElementById('loginErrorText').textContent = '';
+        const lembrado = lsGet('ss_fs_email');
+        if (lembrado) document.getElementById('emailInput').value = lembrado;
+        document.getElementById('connPillText').textContent = 'Firebase';
+        document.getElementById('userModeSidebar').textContent = 'Firebase ao vivo';
+        return;
+      }
       if (!IS_GAS) {
         document.getElementById('previewHint').classList.remove('hidden');
         document.getElementById('connPillText').textContent = 'Preview';
@@ -3966,6 +4020,21 @@
       if (!pin) return false;
 
       setLoginLoading(true);
+      if (IS_FS) {
+        try {
+          const email = document.getElementById('emailInput').value.trim();
+          await window.SS_FS.entrar(email, pin);
+          lsSet('ss_fs_email', email);
+          document.getElementById('pinInput').value = '';
+          await entrarComFirestore();
+        } catch (err) {
+          document.getElementById('loginErrorText').textContent = err.message || String(err);
+          errBox.classList.remove('hidden');
+        } finally {
+          setLoginLoading(false);
+        }
+        return false;
+      }
       try {
         const res = await callServer('verifyPin', pin, lsGet(LS_PESSOA));
         if (!res || !res.ok) {
@@ -4010,7 +4079,66 @@
     }
 
     // Ao abrir o app: se a sessão foi lembrada, mostra na hora a última cópia e depois busca novidades.
+    /** Firestore: abre o painel com os dados ao vivo e escuta as mudanças do outro celular. */
+    let fsPendenteRender = false;
+    const fsMsgsVistas = new Set();
+    async function entrarComFirestore() {
+      await window.SS_FS.preparar();
+      sessionToken = 'firebase';
+      if (!lsGet(LS_PESSOA)) lsSet(LS_PESSOA, window.SS_FS.pessoa());
+      appData = buildDashboardFromDb(window.SS_FS.db);
+      mostrarPainel();
+      window.SS_FS.chamar('getDashboardData', []).catch(() => {});
+      registrarAparelhoApp();
+      (appData.mensagens || []).forEach(m => fsMsgsVistas.add(m.ID));
+      window.SS_FS.aoMudar(() => {
+        if (!appData) return;
+        const novo = buildDashboardFromDb(window.SS_FS.db);
+        const novas = (novo.mensagens || []).filter(m => !fsMsgsVistas.has(m.ID) && !mesmaPessoa(m.Autor, euSou()));
+        (novo.mensagens || []).forEach(m => fsMsgsVistas.add(m.ID));
+        appData = novo;
+        if (!document.getElementById('modalBackdrop').classList.contains('hidden')) { fsPendenteRender = true; return; }
+        renderAll();
+        if (novas.length) { mostrarBolhaChat(); showToast(`💬 ${novas.length} mensagem(ns) nova(s) no Juntos Somos Nozes 🥜`, 'info'); }
+      });
+      if (window.SS_FS.vazio()) setTimeout(oferecerImportacao, 600);
+    }
+    function oferecerImportacao() {
+      openModal(`
+        <div class="modal-head">
+          <h3 class="modal-title">📥 Trazer os dados da planilha</h3>
+          <button onclick="closeModal()" class="modal-close-btn"><span class="material-symbols-outlined">close</span></button>
+        </div>
+        <p class="section-sub" style="line-height:1.5;">O banco novo (Firebase) ainda está vazio. Toque abaixo para copiar lançamentos, metas, empréstimos, mensagens, tetos e listas da planilha. A planilha não é alterada e fica como cópia de segurança.</p>
+        <div class="modal-foot">
+          <button type="button" onclick="closeModal()" class="btn-secondary-sm">Agora não</button>
+          <button type="button" id="btnImportarPlanilha" onclick="importarDaPlanilha(this)" class="btn-primary-sm">📥 Copiar da planilha</button>
+        </div>`);
+    }
+    async function importarDaPlanilha(btn) {
+      if (btn) { btn.disabled = true; btn.textContent = 'Copiando...'; }
+      try {
+        const n = await window.SS_FS.importarPlanilha();
+        closeModal();
+        appData = buildDashboardFromDb(window.SS_FS.db);
+        (appData.mensagens || []).forEach(m => fsMsgsVistas.add(m.ID));
+        renderAll();
+        showToast(`✅ ${n} registros copiados da planilha!`, 'ok');
+      } catch (err) {
+        showToast('Erro ao copiar: ' + err.message, 'err');
+        if (btn) { btn.disabled = false; btn.textContent = '📥 Copiar da planilha'; }
+      }
+    }
+
     async function restaurarSessaoApp() {
+      if (IS_FS) {
+        const u = await window.SS_FS.usuarioAtual();
+        if (u) {
+          document.getElementById('pinScreen').classList.add('hidden');
+          try { await entrarComFirestore(); } catch (e) { console.error(e); document.getElementById('pinScreen').classList.remove('hidden'); }
+        }
+        return;
+      }
       if (!IS_GAS) return;
       const token = lsGet(LS_SESSAO);
       if (!token) return;
@@ -4043,6 +4171,7 @@
 
     let checandoNovidades = false;
     async function checarNovidades(avisar) {
+      if (IS_FS) return; // no Firestore as novidades chegam sozinhas
       if (!IS_GAS || !sessionToken || !appData || checandoNovidades) return;
       const modalAberto = !document.getElementById('modalBackdrop').classList.contains('hidden');
       const ae = document.activeElement;
@@ -4076,7 +4205,8 @@
     });
 
     function logout(expirou) {
-      if (IS_GAS && sessionToken && !expirou) {
+      if (IS_FS) { window.SS_FS.sair().catch(() => {}); window.SS_FS.aoMudar(null); }
+      else if (IS_GAS && sessionToken && !expirou) {
         try { callServerRaw_('encerrarSessao').catch(() => {}); } catch (e) {}
       }
       limparSessaoApp();
@@ -5291,9 +5421,15 @@
     function closeModal() {
       document.getElementById('modalBackdrop').classList.add('hidden');
       document.getElementById('modalContent').innerHTML = '';
+      if (fsPendenteRender) { fsPendenteRender = false; renderAll(); }
     }
 
     let cfgListaSel = 'Categoria_Despesa';
+
+    async function trocarSenhaFs() {
+      try { await window.SS_FS.redefinirSenha(window.SS_FS.email()); showToast('📧 Enviei um e-mail para você criar uma senha nova.', 'ok'); }
+      catch (err) { showToast('Erro: ' + err.message, 'err'); }
+    }
 
     function openConfigModal() {
       const c = appData.config;
@@ -5315,13 +5451,19 @@
           <button onclick="closeModal()" class="modal-close-btn"><span class="material-symbols-outlined">close</span></button>
         </div>
 
-        <form onsubmit="return saveCfg(event, 'PIN_Acesso', 'cfg_PIN');" class="pin-cfg-card">
+        ${IS_FS ? `<div class="pin-cfg-card">
+          <label class="pin-cfg-label">Conta: ${escapeHtml(window.SS_FS.email())}</label>
+          <div class="pin-cfg-row" style="flex-wrap:wrap;">
+            <button type="button" class="pin-cfg-btn" onclick="trocarSenhaFs()">🔑 Trocar senha</button>
+            <button type="button" class="pin-cfg-btn" onclick="oferecerImportacao()">📥 Copiar da planilha</button>
+          </div>
+        </div>` : `<form onsubmit="return saveCfg(event, 'PIN_Acesso', 'cfg_PIN');" class="pin-cfg-card">
           <label for="cfg_PIN" class="pin-cfg-label">Trocar PIN de acesso</label>
           <div class="pin-cfg-row">
             <input id="cfg_PIN" type="password" required placeholder="Novo PIN (mín. 4 caracteres)" minlength="4" autocomplete="new-password" class="pin-cfg-input">
             <button type="submit" class="pin-cfg-btn">Salvar PIN</button>
           </div>
-        </form>
+        </form>`}
 
         <h4 class="card-title" style="margin:18px 0 6px;">Notificações no celular</h4>
         <div id="cfgNotif">${notifCfgHtml()}</div>
@@ -5372,7 +5514,7 @@
 
     function notifCfgHtml() {
       const n = appData.notificacoes || { aparelhos: [], ativo: true, mostrarTexto: false, firebaseOk: false };
-      if (IS_PREVIEW) return '<div class="empty-state">As notificações funcionam no painel publicado (Apps Script).</div>';
+      if (IS_PREVIEW) return '<div class="empty-state">As notificações funcionam no app publicado.</div>';
       const pessoas = getLista('Pessoa');
       const euLocal = lsGet(LS_PESSOA) || n.pessoaAparelho || '';
       const aparelhos = n.aparelhos || [];
@@ -5704,7 +5846,7 @@
     function renderImportar() {
       const quem = document.getElementById('impQuem');
       if (!quem) return;
-      if (!quem.options.length) {
+      if (quem.options.length <= 1 || document.getElementById('impCat').options.length <= 1) { // listas podem chegar depois (Firestore)
         quem.innerHTML = optionsHtml(getLista('Pessoa'), (appData.user && appData.user.name) || '');
         document.getElementById('impFonte').innerHTML = optionsHtml(getLista('Fonte_Pagamento'), 'Cartão de Crédito');
         refreshImpMeio();

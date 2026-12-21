@@ -2060,6 +2060,28 @@
     .econ-chip { border: 1px solid var(--ss-border); background: #fff; border-radius: 9999px; padding: 8px 12px; font-size: 14px; cursor: pointer; }
     .econ-chip.sel { background: var(--ss-anil); color: #fff; border-color: var(--ss-anil); }
     .dicas-card { background: #fff; border: 1px solid var(--ss-border); border-radius: 24px; padding: 14px 16px; }
+    .dicas-mini { padding: 8px 12px; border-radius: 18px; }
+    .dicas-sum { list-style: none; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; }
+    .dicas-sum::-webkit-details-marker { display: none; }
+    .dicas-tit { font-weight: 800; white-space: nowrap; }
+    .dicas-chips { display: flex; gap: 6px; overflow-x: auto; flex: 1; scrollbar-width: none; }
+    .dicas-chips::-webkit-scrollbar { display: none; }
+    .dica-chip { white-space: nowrap; background: var(--ss-bg, #F5F8FF); border: 1px solid var(--ss-border); border-radius: 999px; padding: 3px 9px; font-weight: 600; }
+    .dicas-seta { font-size: 20px; color: #64748b; transition: transform .2s; }
+    .dicas-mini[open] .dicas-seta { transform: rotate(180deg); }
+    .dicas-mini[open] .dicas-sum { margin-bottom: 6px; }
+    .kpi-split { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; margin-top: 4px; }
+    .kpi-split b { font-weight: 700; }
+    .kpi-card.dark .kpi-split { color: rgba(255,255,255,.85); }
+    .apoio-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 2px 8px; background: #FFF1EA; color: #c2410c; }
+    .apoio-tag.ok { background: #EEFFD9; color: #3f6212; }
+    .apoio-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .apoio-acts button { border: 0; border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: 12.5px; cursor: pointer; background: #CDFF82; color: #00122f; }
+    .apoio-acts button.nao { background: #F1F5F9; color: #334155; }
+    .pago-btn { border: 0; border-radius: 999px; padding: 4px 10px; font-weight: 700; font-size: 12px; cursor: pointer; background: #CDFF82; color: #00122f; }
+    .caixinhas-bar { display: flex; gap: 8px; overflow-x: auto; align-items: center; margin: 4px 0 12px; }
+    .caixinha-chip { white-space: nowrap; border: 1px solid var(--ss-border); background: #fff; border-radius: 16px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+    .caixinha-chip b { display: block; font-size: 14px; }
     .dicas-head { display: flex; align-items: center; justify-content: space-between; font-weight: 800; margin-bottom: 8px; }
     .dica { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; font-size: 14px; line-height: 1.4; border-top: 1px solid var(--ss-border); }
     .dica:first-of-type { border-top: none; }
@@ -2859,11 +2881,17 @@
                   <option value="Pendente">Pendente</option>
                 </select>
               </div>
-              <button onclick="openLancModal()" class="primary-btn">
-                <span class="material-symbols-outlined" style="font-size:18px;">add</span>
-                Novo lançamento
-              </button>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button onclick="openCaixinhaModal()" class="primary-btn" style="background:#CDFF82; color:#00122f;" title="Guardar ou resgatar de uma caixinha/investimento">
+                  🐷 Caixinha
+                </button>
+                <button onclick="openLancModal()" class="primary-btn">
+                  <span class="material-symbols-outlined" style="font-size:18px;">add</span>
+                  Novo lançamento
+                </button>
+              </div>
             </div>
+            <div id="caixinhasBar" class="caixinhas-bar"></div>
 
             <div id="lancSummaryBar" class="summary-bar"></div>
             <div id="lancTableWrap" class="table-scroll"></div>
@@ -2904,7 +2932,7 @@
             <div class="card-head">
               <div>
                 <h3 class="card-title">Enviar fatura, extrato ou comprovante</h3>
-                <p class="card-sub">📷 Foto, 🧾 PDF, 📊 planilha ou extrato (qualquer arquivo até 10 MB).</p>
+                <p class="card-sub">📷 Foto, 🧾 PDF, 📊 planilha ou extrato (até 10 MB). Pode mandar a fatura do mês de novo: o que já está lançado é reconhecido e só entra o que é novo.</p>
               </div>
               <span class="material-symbols-outlined" style="color:var(--ss-impulse); font-size:22px;">upload_file</span>
             </div>
@@ -2968,8 +2996,8 @@
               <div class="chat-filter-bar">
                 <div class="msg-filter-group">
                   <button type="button" onclick="setMsgFilter('all')" data-msgfilter="all" class="msg-filter-btn active">Todas</button>
-                  <button type="button" onclick="setMsgFilter('pending')" data-msgfilter="pending" class="msg-filter-btn">Pendentes</button>
-                  <button type="button" onclick="setMsgFilter('resolved')" data-msgfilter="resolved" class="msg-filter-btn">Resolvidas</button>
+                  <button type="button" onclick="setMsgFilter('pending')" data-msgfilter="pending" class="msg-filter-btn">🙏 Apoios</button>
+                  <button type="button" onclick="setMsgFilter('resolved')" data-msgfilter="resolved" class="msg-filter-btn">✅ Pagos</button>
                 </div>
                 <span id="msgCountHint" class="msg-count-hint"></span>
               </div>
@@ -2984,6 +3012,7 @@
                   </select>
                   <select id="chatType" class="chat-select">
                     <option value="Recado">Recado</option>
+                    <option value="Resposta de Apoio">Resposta de Apoio</option>
                     <option value="Apoio Empréstimo">Apoio Empréstimo</option>
                     <option value="Dúvida">Dúvida</option>
                     <option value="Alinhamento">Alinhamento</option>
@@ -3011,11 +3040,11 @@
                 <h4 class="card-title">Resumo da Central</h4>
                 <div class="msg-summary-grid">
                   <div class="msg-stat-box pending">
-                    <div class="msg-stat-label">Pendentes</div>
+                    <div class="msg-stat-label">🙏 Apoios abertos</div>
                     <div id="msgPendingCount" class="msg-stat-num tnum">0</div>
                   </div>
                   <div class="msg-stat-box resolved">
-                    <div class="msg-stat-label">Resolvidas</div>
+                    <div class="msg-stat-label">✅ Apoios pagos</div>
                     <div id="msgResolvedCount" class="msg-stat-num tnum">0</div>
                   </div>
                 </div>
@@ -3343,6 +3372,41 @@
       return prefix + String(max + 1).padStart(3, '0');
     }
 
+    /** Helena, Eduardo ou Casal (dividido ao meio). */
+    function pessoaChave(u) { return mesmaPessoa(u, 'Eduardo') ? 'Eduardo' : (/casal/i.test(String(u || '')) ? 'Casal' : 'Helena'); }
+    function hojeIso() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+    /**
+     * Caixa = dinheiro que cada um tem de verdade. Parte do saldo informado em Configurações (Caixa_Helena / Caixa_Eduardo)
+     * e soma entradas, desconta despesas pagas na hora (Pix, débito, dinheiro) e depósitos em caixinhas feitos depois disso.
+     * Compras no cartão e com dinheiro de empréstimo não mexem no caixa; o pagamento da fatura (lançado como Pix) mexe.
+     */
+    function calcCaixa(db) {
+      const cfg = db.config || {};
+      const temNovo = cfg.Caixa_Helena !== undefined && cfg.Caixa_Helena !== '';
+      const r = {
+        Helena: temNovo ? Number(cfg.Caixa_Helena || 0) : Number(cfg.Saldo_Itau_17_12 || 0) + Number(cfg.Saldo_Premiaflex_19_12 || 0),
+        Eduardo: Number(cfg.Caixa_Eduardo || 0)
+      };
+      const dataBase = String(cfg.Caixa_Data_Base || '2026-12-21');
+      const ts = Number(cfg.Caixa_Base_Ts || 0);
+      const cartoes = ((db.listas || {}).Cartao) || [];
+      const conta = x => { const c = Number(x.Criado_Em || 0); const d = String(x.Data || '').slice(0, 10); return c ? (c > ts && d >= dataBase) : d > dataBase; };
+      const soma = (u, v) => { const k = pessoaChave(u); if (k === 'Casal') { r.Helena += v / 2; r.Eduardo += v / 2; } else r[k] += v; };
+      (db.lancamentos || []).forEach(l => {
+        if (!conta(l)) return;
+        const st = String(l.Status || '').trim();
+        if (st === 'Pendente' || st === 'Fatura Aberta') return;
+        const v = Number(l.Valor || 0);
+        if (l.Tipo === 'Receita') { soma(l.Usuario, v); return; }
+        const f = String(l.Fonte_Pagamento || '');
+        if (f === 'Cartão de Crédito' || f === 'Empréstimo' || cartoes.includes(l.Meio_Pagamento)) return;
+        soma(l.Usuario, -v);
+      });
+      (db.caixinhas || []).forEach(c => { if (conta(c)) soma(c.Pessoa, -Number(c.Valor || 0)); });
+      const h = Number(r.Helena.toFixed(2)), e = Number(r.Eduardo.toFixed(2));
+      return { helena: h, eduardo: e, total: Number((h + e).toFixed(2)) };
+    }
+
     function buildDashboardFromDb(db) {
       // No Firestore a tela recebe uma cópia: mudanças "otimistas" na tela não alteram os dados guardados.
       const p = buildDashboardFromDbBase(IS_FS ? JSON.parse(JSON.stringify(db)) : db);
@@ -3410,7 +3474,8 @@
 
       const saldoItau = Number(cfg.Saldo_Itau_17_12 || 0);
       const saldoPremiaflex = Number(cfg.Saldo_Premiaflex_19_12 || 0);
-      const saldoCaixa = Number((saldoItau + saldoPremiaflex).toFixed(2));
+      const caixa = calcCaixa(db);
+      const saldoCaixa = caixa.total;
 
       return {
         user: { email: '', name: 'Pessoa A' },
@@ -3437,6 +3502,8 @@
         },
         kpis: {
           caixaConhecido: saldoCaixa,
+          caixaHelena: caixa.helena,
+          caixaEduardo: caixa.eduardo,
           beneficiosExtras: Number(beneficiosExtras.toFixed(2)),
           faturasItau: Number(faturasItau.toFixed(2)),
           totalItauAzul: Number(totalItauAzul.toFixed(2)),
@@ -3468,7 +3535,8 @@
         importacao: (db.importacao || []).filter(r => r.Status === 'A revisar'),
         anexos: (db.anexos || []).slice().reverse(),
         tetos: (db.tetos || []).slice(),
-        economias: (db.economias || []).slice().reverse()
+        economias: (db.economias || []).slice().reverse(),
+        caixinhas: (db.caixinhas || []).slice().reverse()
       };
     }
 
@@ -3614,7 +3682,8 @@
                 Fonte_Pagamento: p.fontePagamento || 'Salário',
                 Parcela: p.parcela || '1/1',
                 Status: p.status || 'Realizado',
-                Observacao: p.observacao || ''
+                Observacao: p.observacao || '',
+                Criado_Em: Date.now()
               });
               db.config.Ultima_Atualizacao = nowTimestampBr();
               saveLocalDb(db);
@@ -3674,6 +3743,17 @@
               saveLocalDb(db);
               resolve(buildDashboardFromDb(db));
               return;
+            }
+            if (fnName === 'marcarApoioPago') {
+              const p = args[0] || {};
+              const ref = String(p.refId || '');
+              (db.mensagens || []).forEach(m => { if (m.Tipo === 'Pedido de Apoio' && m.Referencia_ID === ref) m.Resolvido = 'Sim'; });
+              const l = (db.lancamentos || []).find(x => x.ID === ref);
+              if (l && l.Status === 'Pendente') l.Status = 'Realizado';
+              const emp = (db.emprestimos || []).find(x => x.ID === ref);
+              if (emp) emp.Pedido_Apoio = 'Não';
+              db.config.Ultima_Atualizacao = nowTimestampBr();
+              saveLocalDb(db); resolve(buildDashboardFromDb(db)); return;
             }
             if (fnName === 'resolverMensagem') {
               const id = String(args[0] || '');
@@ -3759,10 +3839,20 @@
               resolve(buildDashboardFromDb(db));
               return;
             }
+            if (fnName === 'updateConfigValue' && (args[0] === 'Caixa_Helena' || args[0] === 'Caixa_Eduardo')) {
+              const atual = calcCaixa(db);
+              db.config.Caixa_Helena = atual.helena;
+              db.config.Caixa_Eduardo = atual.eduardo;
+              db.config[args[0]] = Number(args[1] || 0);
+              db.config.Caixa_Base_Ts = Date.now();
+              db.config.Caixa_Data_Base = hojeIso();
+              db.config.Ultima_Atualizacao = nowTimestampBr();
+              saveLocalDb(db); resolve(buildDashboardFromDb(db)); return;
+            }
             if (fnName === 'updateConfigValue') {
               const key = String(args[0] || '').trim();
               const val = args[1];
-              const isText = key === 'PIN_Acesso' || key.startsWith('Email_') || key.startsWith('Notif_') || key === 'App_URL' || key === 'Proximo_Venc_99Pay' || key === 'Ultima_Atualizacao';
+              const isText = key === 'PIN_Acesso' || key.startsWith('Email_') || key.startsWith('Notif_') || key === 'App_URL' || key === 'Proximo_Venc_99Pay' || key === 'Ultima_Atualizacao' || key === 'Caixa_Data_Base';
               db.config[key] = isText ? String(val).trim() : Number(val || 0);
               db.config.Ultima_Atualizacao = nowTimestampBr();
               saveLocalDb(db);
@@ -3808,6 +3898,31 @@
               if (meta) meta.Valor_Atual = Number(meta.Valor_Atual || 0) + Number(p.valor || 0);
               saveLocalDb(db); resolve(buildDashboardFromDb(db)); return;
             }
+            if (fnName === 'addCaixinha') {
+              const p = args[0] || {};
+              db.caixinhas = db.caixinhas || [];
+              const nome = String(p.caixinha || 'Caixinha').trim();
+              const meta = (db.metas || []).find(m => m.ID === p.metaId);
+              const v = Number(p.valor || 0);
+              db.caixinhas.push({ ID: nextSeqId(db.caixinhas, 'CX-'), Data: p.data || hojeIso(), Pessoa: p.pessoa || 'Helena', Caixinha: nome, Valor: v, Meta_ID: meta ? meta.ID : '', Observacao: String(p.observacao || ''), Criado_Em: Date.now() });
+              if (meta) {
+                meta.Valor_Atual = Math.max(0, Number(meta.Valor_Atual || 0) + v);
+                if (meta.Valor_Meta > 0 && meta.Valor_Atual >= meta.Valor_Meta) meta.Status = 'Concluído';
+                else if (meta.Valor_Atual > 0 && meta.Status === 'Planejando') meta.Status = 'Em Andamento';
+              }
+              db.listas = db.listas || {};
+              db.listas.Caixinha = db.listas.Caixinha || [];
+              if (!db.listas.Caixinha.includes(nome)) db.listas.Caixinha.push(nome);
+              db.config.Ultima_Atualizacao = nowTimestampBr();
+              saveLocalDb(db); resolve(buildDashboardFromDb(db)); return;
+            }
+            if (fnName === 'removerCaixinha') {
+              const c = (db.caixinhas || []).find(x => x.ID === args[0]);
+              const meta = c && (db.metas || []).find(m => m.ID === c.Meta_ID);
+              if (meta) meta.Valor_Atual = Math.max(0, Number(meta.Valor_Atual || 0) - Number(c.Valor || 0));
+              db.caixinhas = (db.caixinhas || []).filter(x => x.ID !== args[0]);
+              saveLocalDb(db); resolve(buildDashboardFromDb(db)); return;
+            }
             if (fnName === 'removerEconomia') {
               const e = (db.economias || []).find(x => x.ID === args[0]);
               const meta = e && (db.metas || []).find(m => m.ID === e.Meta_ID);
@@ -3820,7 +3935,7 @@
                 const r = (db.importacao || []).find(x => x.ID === item.id);
                 if (!r || r.Status !== 'A revisar') return;
                 const fonte = r.Fonte_Pagamento || 'Pix';
-                db.lancamentos.push({ ID: nextSeqId(db.lancamentos, 'L-'), Data: r.Data, Usuario: r.Usuario, Email: '', Tipo: item.tipo, Categoria: item.categoria, Descricao: item.descricao || r.Descricao, Valor: Math.abs(r.Valor), Meio_Pagamento: r.Meio_Pagamento, Fonte_Pagamento: fonte, Parcela: item.parcela || '1/1', Status: fonte === 'Cartão de Crédito' ? 'Fatura Aberta' : 'Realizado', Observacao: 'Importado de ' + r.Anexo_ID });
+                db.lancamentos.push({ ID: nextSeqId(db.lancamentos, 'L-'), Data: r.Data, Usuario: r.Usuario, Email: '', Tipo: item.tipo, Categoria: item.categoria, Descricao: item.descricao || r.Descricao, Valor: Math.abs(r.Valor), Meio_Pagamento: r.Meio_Pagamento, Fonte_Pagamento: fonte, Parcela: item.parcela || '1/1', Status: fonte === 'Cartão de Crédito' ? 'Fatura Aberta' : 'Realizado', Observacao: 'Importado de ' + r.Anexo_ID, Criado_Em: Date.now() });
                 r.Status = 'Importado';
               });
               saveLocalDb(db); resolve(buildDashboardFromDb(db)); return;
@@ -3836,6 +3951,7 @@
               if (campo) db.lancamentos.forEach(l => { if (l[campo] === de) l[campo] = para; });
               if (lista === 'Categoria_Meta') db.metas.forEach(m => { if (m.Categoria === de) m.Categoria = para; });
               if (lista === 'Instituicao_Credito') db.emprestimos.forEach(x => { if (x.Origem === de) x.Origem = para; });
+              if (lista === 'Caixinha') (db.caixinhas || []).forEach(x => { if (x.Caixinha === de) x.Caixinha = para; });
               saveLocalDb(db); resolve(buildDashboardFromDb(db)); return;
             }
             if (fnName === 'updateEmprestimo') {
@@ -3869,7 +3985,7 @@
     const LISTA_ROTULOS = {
       Pessoa: 'Pessoas', Categoria_Despesa: 'Categorias de despesa', Categoria_Entrada: 'Categorias de entrada',
       Fonte_Pagamento: 'Fontes de pagamento', Cartao: 'Cartões de crédito', Conta: 'Contas / carteiras',
-      Instituicao_Credito: 'Bancos e instituições', Status: 'Status', Categoria_Meta: 'Categorias de meta'
+      Instituicao_Credito: 'Bancos e instituições', Status: 'Status', Categoria_Meta: 'Categorias de meta', Caixinha: 'Caixinhas / investimentos'
     };
     const TIPO_ROTULO = { Despesa: 'Despesas', Receita: 'Entradas' };
 
@@ -4251,6 +4367,7 @@
       document.getElementById('floatingChatWrapper').classList.toggle('hidden', tab === 'mensagens');
       if (tab === 'mensagens') {
         scrollChatToBottom('chatMessagesArea');
+        marcarMsgsLidas();
       }
     }
 
@@ -4408,13 +4525,32 @@
       const eduardo = v => /eduardo|schwaab/.test(n(v));
       return eduardo(a) && eduardo(b);
     }
-    /** Pendente = não resolvida e enviada pela outra pessoa. */
+    /** Pedido de apoio = mensagem do tipo "Pedido de Apoio"; ele fica pendente até alguém marcar ✅ Pago no item. */
+    function ehPedidoApoio(m) { return m && m.Tipo === 'Pedido de Apoio'; }
+    function apoiosAbertos(refId) {
+      return ((appData && appData.mensagens) || []).filter(m => ehPedidoApoio(m) && m.Resolvido !== 'Sim' && (!refId || m.Referencia_ID === refId));
+    }
+    /** Pendente para mim = pedido de apoio da outra pessoa ainda não pago. */
     function msgsPendentesParaMim() {
       const eu = euSou();
-      return (appData.mensagens || []).filter(m => m.Resolvido !== 'Sim' && !mesmaPessoa(m.Autor, eu));
+      return apoiosAbertos().filter(m => !mesmaPessoa(m.Autor, eu));
+    }
+    // Mensagens lidas neste aparelho (para o número da bolha sumir quando o chat é aberto).
+    const LS_MSG_LIDAS = 'ss_msg_lidas';
+    function msgsLidas() { try { return JSON.parse(lsGet(LS_MSG_LIDAS) || '[]'); } catch (e) { return []; } }
+    function msgsNaoLidas() {
+      const eu = euSou(); const lidas = new Set(msgsLidas());
+      return ((appData && appData.mensagens) || []).filter(m => !String(m.ID).startsWith('tmp-') && !mesmaPessoa(m.Autor, eu) && !lidas.has(m.ID) && !ehPedidoApoio(m));
+    }
+    function marcarMsgsLidas() {
+      if (!appData) return;
+      const ids = (appData.mensagens || []).map(m => m.ID).filter(id => !String(id).startsWith('tmp-')).slice(0, 400);
+      if (!lsGet(LS_MSG_LIDAS) && !ids.length) return;
+      lsSet(LS_MSG_LIDAS, JSON.stringify(ids));
+      atualizarBadgesMsg();
     }
     function atualizarBadgesMsg() {
-      const n = msgsPendentesParaMim().length;
+      const n = msgsPendentesParaMim().length + msgsNaoLidas().length;
       ['sidebarMsgBadge', 'mobMsgBadge', 'fabMsgBadge'].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
@@ -4445,10 +4581,13 @@
       document.getElementById('userAvatarSidebar').textContent = ((appData.user && appData.user.name) || 'H').charAt(0).toUpperCase();
 
       ajustarAutorChat();
+      if (!lsGet(LS_MSG_LIDAS)) marcarMsgsLidas();
+      if (activeTab === 'mensagens' || floatingChatOpen) marcarMsgsLidas();
       atualizarBadgesMsg();
 
       renderOverview();
       renderLancamentos();
+      renderCaixinhas();
       renderEmprestimos();
       renderMetas();
       renderJogoMetas();
@@ -4488,33 +4627,43 @@
 
       const saldoPer = recPeriodo - despPeriodo;
 
+      // Divisão Helena / Eduardo (lançamentos do "Casal" contam metade para cada um).
+      const porPessoa = (fn) => { const r = { H: 0, E: 0 }; filtered.forEach(it => { const v = fn(it); if (!v) return; const p = pessoaChave(it.Usuario); if (p === 'Casal') { r.H += v / 2; r.E += v / 2; } else r[p === 'Eduardo' ? 'E' : 'H'] += v; }); return r; };
+      const recP = porPessoa(it => it.Tipo === 'Receita' ? Number(it.Valor || 0) : 0);
+      const despP = porPessoa(it => it.Tipo !== 'Receita' ? Number(it.Valor || 0) : 0);
+      const fatDe = p => calcTotaisCartoes(filtered.filter(it => pessoaChave(it.Usuario) === p)).faturas;
+      const fatCasal = fatDe('Casal') / 2;
+      const fatP = { H: fatDe('Helena') + fatCasal, E: fatDe('Eduardo') + fatCasal };
+      const er = k.emprestimosResumo;
+      const split = (h, e) => `<div class="kpi-split"><span>Helena</span><b class="tnum">${fmtBRL(h)}</b></div><div class="kpi-split"><span>Eduardo</span><b class="tnum">${fmtBRL(e)}</b></div>`;
+
       document.getElementById('kpiGrid').innerHTML = `
         <div class="kpi-card dark">
           <div class="kpi-glow"></div>
           <div class="kpi-head">
-            <span>Caixa Consolidado</span>
+            <span>Caixa</span>
             <span class="material-symbols-outlined" style="color:var(--ss-lime); font-size:19px;">account_balance_wallet</span>
           </div>
           <div class="kpi-value tnum">${fmtBRL(k.caixaConhecido)}</div>
-          <div class="kpi-sub tnum">Itaú ${fmtBRL(c.saldoItau)} • Premiaflex ${fmtBRL(c.saldoPremiaflex)}</div>
+          ${split(k.caixaHelena, k.caixaEduardo)}
         </div>
 
         <div class="kpi-card">
           <div class="kpi-head">
-            <span>Entradas (${escapeHtml(label)})</span>
+            <span>Entradas</span>
             <span class="kpi-icon-box lime"><span class="material-symbols-outlined" style="font-size:16px;">trending_up</span></span>
           </div>
           <div class="kpi-value tnum">${fmtBRL(recPeriodo)}</div>
-          <div class="kpi-sub tnum">Benefícios extras: ${fmtBRL(k.beneficiosExtras)}</div>
+          ${split(recP.H, recP.E)}
         </div>
 
         <div class="kpi-card">
           <div class="kpi-head">
-            <span>Despesas (${escapeHtml(label)})</span>
+            <span>Despesas</span>
             <span class="kpi-icon-box blue"><span class="material-symbols-outlined" style="font-size:16px;">trending_down</span></span>
           </div>
           <div class="kpi-value tnum">${fmtBRL(despPeriodo)}</div>
-          <div class="kpi-sub tnum">Saldo período: <span class="${saldoPer >= 0 ? 'good-txt' : 'bad-txt'}">${fmtBRL(saldoPer)}</span></div>
+          ${split(despP.H, despP.E)}
         </div>
 
         <div class="kpi-card">
@@ -4523,16 +4672,16 @@
             <span class="kpi-icon-box coral"><span class="material-symbols-outlined" style="font-size:16px;">credit_card</span></span>
           </div>
           <div class="kpi-value coral tnum">${fmtBRL(fatPeriodo)}</div>
-          <div class="kpi-sub tnum">${Object.keys(tcPer.porCartao).length ? Object.entries(tcPer.porCartao).map(([n, v]) => `${escapeHtml(n)} ${fmtBRL(v)}`).join(' • ') : 'Nenhuma fatura em aberto'}</div>
+          ${split(fatP.H, fatP.E)}
         </div>
 
         <div class="kpi-card">
           <div class="kpi-head">
-            <span>Parcela Empréstimos</span>
+            <span>Empréstimos / mês</span>
             <span class="kpi-icon-box lav"><span class="material-symbols-outlined" style="font-size:16px;">account_balance</span></span>
           </div>
-          <div class="kpi-value tnum">${fmtBRL(k.emprestimosResumo.totalParcela)}</div>
-          <div class="kpi-sub tnum">Saldo devedor: ${fmtBRL(k.emprestimosResumo.totalSaldo)}</div>
+          <div class="kpi-value tnum">${fmtBRL(er.totalParcela)}</div>
+          ${split(er.helenaParcela, er.schwaabParcela)}
         </div>
       `;
 
@@ -4694,6 +4843,7 @@
                   <td class="cell-nowrap tnum">${fmtDateBr(it.Data)}</td>
                   <td class="cell-desc">
                     <div class="cell-desc-title">${escapeHtml(it.Descricao)}</div>
+                    ${!isRec && apoiosAbertos(it.ID).length ? `<div style="display:flex; gap:6px; align-items:center; margin-top:4px;"><span class="apoio-tag">🙏 Apoio pedido</span><button type="button" class="pago-btn" onclick="marcarApoioPago('${escapeHtml(it.ID)}')">✅ Pago</button></div>` : ''}
                     ${it.Observacao ? `<div class="cell-desc-obs">${escapeHtml(it.Observacao)}</div>` : ''}
                   </td>
                   <td class="cell-nowrap"><span class="cat-pill">${escapeHtml(it.Categoria)}</span></td>
@@ -4804,9 +4954,9 @@
             ${e.Chave_Pix_Boleto ? `<div class="emp-pix"><strong>Pix/Boleto:</strong> ${escapeHtml(e.Chave_Pix_Boleto)}</div>` : ''}
           </div>
           <div class="emp-card-foot">
-            <span class="emp-support-status ${e.Pedido_Apoio === 'Sim' ? 'on' : ''}">
-              ${e.Pedido_Apoio === 'Sim' ? '● Apoio solicitado' : '○ Sem pedido de apoio'}
-            </span>
+            ${e.Pedido_Apoio === 'Sim' || apoiosAbertos(e.ID).length
+              ? `<span class="apoio-tag">🙏 Apoio pedido</span><button type="button" class="pago-btn" onclick="marcarApoioPago('${escapeHtml(e.ID)}')">✅ Pago</button>`
+              : `<span class="emp-support-status">○ Sem pedido de apoio</span>`}
             <button onclick="openEmpModal('${escapeHtml(e.ID)}')" class="icon-action-btn" title="Editar" style="margin-left:auto;">
               <span class="material-symbols-outlined" style="font-size:18px;">edit</span>
             </button>
@@ -5036,25 +5186,25 @@
         if (!max) return;
         const pct = val / max * 100;
         const nome = escapeHtml(t.Nome || t.Alvo);
-        if (pct > 100) dicas.push(['🚨', `<b>${nome}</b> passou do teto em ${fmtBRL(val - max)} (${pct.toFixed(0)}%).`, 0]);
-        else if (pct >= 80) dicas.push(['⚠️', `<b>${nome}</b> está em ${pct.toFixed(0)}% do teto. Restam ${fmtBRL(max - val)}.`, 1]);
+        if (pct > 100) dicas.push(['🚨', `<b>${nome}</b> passou do teto em ${fmtBRL(val - max)} (${pct.toFixed(0)}%).`, 0, `${nome} ${pct.toFixed(0)}%`]);
+        else if (pct >= 80) dicas.push(['⚠️', `<b>${nome}</b> está em ${pct.toFixed(0)}% do teto. Restam ${fmtBRL(max - val)}.`, 1, `${nome} ${pct.toFixed(0)}%`]);
       });
       const tetosOk = (appData.tetos || []).length && !dicas.length;
-      if (tetosOk) dicas.push(['✅', 'Todos os tetos dentro do limite. Mandaram bem!', 3]);
+      if (tetosOk) dicas.push(['✅', 'Todos os tetos dentro do limite. Mandaram bem!', 3, 'tetos ok']);
       // Categorias x média dos 3 meses anteriores
       const meses3 = [1, 2, 3].map(mesAnt);
       const temHistorico = lancs.some(l => meses3.some(m => String(l.Data).startsWith(m)));
       if (temHistorico) {
         Object.keys(porCat).forEach(c => {
           const media = meses3.reduce((a, m) => a + lancs.filter(l => l.Tipo !== 'Receita' && (l.Categoria || 'Outros') === c && String(l.Data).startsWith(m)).reduce((x, l) => x + Number(l.Valor || 0), 0), 0) / 3;
-          if (media >= 50 && porCat[c] > media * 1.25) dicas.push(['📈', `<b>${escapeHtml(c)}</b> está ${((porCat[c] / media - 1) * 100).toFixed(0)}% acima da média dos últimos 3 meses (${fmtBRL(porCat[c])} × ${fmtBRL(media)}).`, 1]);
+          if (media >= 50 && porCat[c] > media * 1.25) dicas.push(['📈', `<b>${escapeHtml(c)}</b> está ${((porCat[c] / media - 1) * 100).toFixed(0)}% acima da média dos últimos 3 meses (${fmtBRL(porCat[c])} × ${fmtBRL(media)}).`, 1, `${escapeHtml(c)} +${((porCat[c] / media - 1) * 100).toFixed(0)}%`]);
         });
       }
       // Maior gasto
       const top = Object.entries(porCat).sort((a, b) => b[1] - a[1])[0];
       if (top && totDesp > 0) dicas.push([/mercado/i.test(top[0]) ? '🛒' : /cerveja|bebida/i.test(top[0]) ? '🍺' : '🏷️', `Maior gasto: <b>${escapeHtml(top[0])}</b> com ${fmtBRL(top[1])} (${(top[1] / totDesp * 100).toFixed(0)}% das despesas).`, 2]);
       // Saldo
-      if (totRec > 0) dicas.push(totRec >= totDesp ? ['💚', `Entrou mais do que saiu: sobram ${fmtBRL(totRec - totDesp)}.`, 2] : ['🔻', `Saiu ${fmtBRL(totDesp - totRec)} a mais do que entrou.`, 0]);
+      if (totRec > 0) dicas.push(totRec >= totDesp ? ['💚', `Entrou mais do que saiu: sobram ${fmtBRL(totRec - totDesp)}.`, 2, `+${fmtBRL(totRec - totDesp)}`] : ['🔻', `Saiu ${fmtBRL(totDesp - totRec)} a mais do que entrou.`, 0, `-${fmtBRL(totDesp - totRec)}`]);
       // Economias e metas
       const econMes = (appData.economias || []).filter(e => String(e.Data).startsWith(mes)).reduce((a, e) => a + Number(e.Valor || 0), 0);
       if (econMes > 0) dicas.push(['💪', `Economias do mês: ${fmtBRL(econMes)} foram para as metas.`, 2]);
@@ -5063,7 +5213,12 @@
       if (!dicas.length) { box.innerHTML = ''; return; }
       dicas.sort((a, b) => a[2] - b[2]);
       const nomes = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-      box.innerHTML = `<div class="dicas-card"><div class="dicas-head"><span>💡 Como estamos em ${nomes[am - 1]}/${ay}</span></div>${dicas.slice(0, 6).map(d => `<div class="dica"><span class="di-ico">${d[0]}</span><span>${d[1]}</span></div>`).join('')}</div>`;
+      // Fechado por padrão: uma linha com até 3 alertas curtos; toque para ver os detalhes.
+      const chips = dicas.filter(d => d[3]).slice(0, 3);
+      const aberto = lsGet('ss_dicas_aberto') === '1';
+      box.innerHTML = `<details class="dicas-card dicas-mini" ${aberto ? 'open' : ''} ontoggle="lsSet('ss_dicas_aberto', this.open ? '1' : '0')">
+        <summary class="dicas-sum"><span class="dicas-tit">💡 ${nomes[am - 1]}</span><span class="dicas-chips">${chips.map(d => `<span class="dica-chip">${d[0]} ${d[3]}</span>`).join('')}</span><span class="material-symbols-outlined dicas-seta">expand_more</span></summary>
+        ${dicas.slice(0, 6).map(d => `<div class="dica"><span class="di-ico">${d[0]}</span><span>${d[1]}</span></div>`).join('')}</details>`;
     }
 
     /** Atalhos do ícone do app (segurar o ícone): abre direto a tela pedida. */
@@ -5116,9 +5271,38 @@
       if (itens.some(i => i.id === cur)) sel.value = cur;
     }
 
+    /** Rodapé do pedido de apoio: quem recebe responde; quem pediu vê o andamento. O "Pago" é marcado no próprio item. */
+    function apoioFootHtml(m, meu) {
+      if (!ehPedidoApoio(m)) return '';
+      if (m.Resolvido === 'Sim') return `<div class="apoio-acts"><span class="apoio-tag ok">✅ Pago</span></div>`;
+      const resp = ((appData && appData.mensagens) || []).find(r => r.Tipo === 'Resposta de Apoio' && r.Referencia_ID && r.Referencia_ID === m.Referencia_ID);
+      const respTag = resp ? `<span class="apoio-tag ${/^💜/.test(resp.Texto) ? 'ok' : ''}">${/^💜/.test(resp.Texto) ? '💜 ' + escapeHtml(resp.Autor) + ' vai ajudar' : '🙅 ' + escapeHtml(resp.Autor) + ' não pode agora'}</span>` : '';
+      if (meu) return `<div class="apoio-acts"><span class="apoio-tag">⏳ Aguardando</span>${respTag}</div>`;
+      const id = escapeHtml(m.ID);
+      return `<div class="apoio-acts">${respTag}<button type="button" onclick="responderApoio('${id}', true)">💜 Posso ajudar</button><button type="button" class="nao" onclick="responderApoio('${id}', false)">🙅 Agora não dá</button></div>`;
+    }
+
+    /** Abre o chat já preenchido para responder ao pedido de apoio. */
+    function responderApoio(id, pode) {
+      const m = (appData.mensagens || []).find(x => x.ID === id);
+      if (!m) return;
+      const ref = m.Referencia_ID || '';
+      const sobre = ref ? refRotulo(ref).replace(/^[^:]+:\s*/, '') : 'isso';
+      switchTab('mensagens');
+      document.getElementById('chatType').value = 'Resposta de Apoio';
+      const tipoSel = document.getElementById('chatRefTipo');
+      tipoSel.value = ref.startsWith('EMP-') ? 'emprestimo' : (ref.startsWith('M-') ? 'meta' : (ref.startsWith('L-') ? 'lancamento' : ''));
+      populateChatRefOptions();
+      const sel = document.getElementById('chatRef');
+      if (ref && !Array.from(sel.options).some(o => o.value === ref)) sel.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(ref)}">${escapeHtml(sobre)}</option>`);
+      sel.value = ref;
+      const txt = document.getElementById('chatText');
+      txt.value = pode ? `💜 Posso ajudar com ${sobre}! ` : `🙅 Agora não consigo ajudar com ${sobre}. `;
+      setTimeout(() => { txt.focus(); txt.setSelectionRange(txt.value.length, txt.value.length); }, 80);
+    }
+
     function buildChatBubbleHtml(m, compact) {
       const isHelena = mesmaPessoa(m.Autor, euSou()); // minhas mensagens ficam à direita em cada aparelho
-      const resolved = m.Resolvido === 'Sim';
       const refHtml = m.Referencia_ID
         ? `<button type="button" onclick="jumpToReference('${escapeHtml(m.Referencia_ID)}')" class="chat-ref-btn ${isHelena ? 'dark' : 'light'}">
              <span class="material-symbols-outlined" style="font-size:12px;">link</span>${escapeHtml(refRotulo(m.Referencia_ID))}
@@ -5139,14 +5323,7 @@
                   ${refHtml}
                 </div>
                 <p class="chat-text">${escapeHtml(m.Texto)}</p>
-                ${compact ? '' : `
-                  <div class="chat-bubble-foot dark">
-                    ${resolved
-                      ? `<span class="chat-resolved-tag dark"><span class="material-symbols-outlined" style="font-size:13px;">check_circle</span>Resolvida</span>`
-                      : `<button type="button" onclick="resolveMsg('${escapeHtml(m.ID)}')" class="chat-resolve-btn">Marcar resolvida</button>`
-                    }
-                  </div>
-                `}
+                ${apoioFootHtml(m, true)}
               </div>
             </div>
           </div>
@@ -5167,14 +5344,7 @@
                 ${refHtml}
               </div>
               <p class="chat-text">${escapeHtml(m.Texto)}</p>
-              ${compact ? '' : `
-                <div class="chat-bubble-foot light">
-                  ${resolved
-                    ? `<span class="chat-resolved-tag light"><span class="material-symbols-outlined" style="font-size:13px;">check_circle</span>Resolvida</span>`
-                    : `<button type="button" onclick="resolveMsg('${escapeHtml(m.ID)}')" class="chat-resolve-btn">Marcar resolvida</button>`
-                  }
-                </div>
-              `}
+              ${apoioFootHtml(m, false)}
             </div>
           </div>
         </div>
@@ -5183,8 +5353,9 @@
 
     function renderMensagens() {
       const all = (appData.mensagens || []).slice().reverse();
-      const pending = all.filter(m => m.Resolvido !== 'Sim').length;
-      const resolved = all.length - pending;
+      const apoios = all.filter(ehPedidoApoio);
+      const pending = apoios.filter(m => m.Resolvido !== 'Sim').length;
+      const resolved = apoios.length - pending;
 
       document.getElementById('msgPendingCount').textContent = pending;
       document.getElementById('msgResolvedCount').textContent = resolved;
@@ -5194,8 +5365,8 @@
       });
 
       const list = all.filter(m => {
-        if (msgFilter === 'pending') return m.Resolvido !== 'Sim';
-        if (msgFilter === 'resolved') return m.Resolvido === 'Sim';
+        if (msgFilter === 'pending') return ehPedidoApoio(m) && m.Resolvido !== 'Sim';
+        if (msgFilter === 'resolved') return ehPedidoApoio(m) && m.Resolvido === 'Sim';
         return true;
       });
       document.getElementById('msgCountHint').textContent = `${list.length} mensagem(ns)`;
@@ -5220,6 +5391,7 @@
       floatingChatOpen = typeof forceState === 'boolean' ? forceState : !floatingChatOpen;
       document.getElementById('floatingChatCard').classList.toggle('hidden', !floatingChatOpen);
       if (floatingChatOpen) {
+        marcarMsgsLidas();
         scrollChatToBottom('floatingChatBody');
         document.getElementById('miniChatText').focus();
       }
@@ -5338,6 +5510,7 @@
       atualizarBadgesMsg();
       try {
         appData = await callServer('addMensagem', payload);
+        if (source !== 'mini') { document.getElementById('chatType').value = 'Recado'; document.getElementById('chatRefTipo').value = ''; populateChatRefOptions(); }
         renderAll();
       } catch (err) {
         appData.mensagens = (appData.mensagens || []).filter(m => m.ID !== temp.ID);
@@ -5379,6 +5552,22 @@
         renderMensagens();
         atualizarBadgesMsg();
         showToast('Não foi enviado: ' + err.message, 'err');
+      }
+    }
+
+    /** ✅ Pago no lançamento/empréstimo: encerra os pedidos de apoio daquele item. */
+    async function marcarApoioPago(refId) {
+      const abertos = apoiosAbertos(refId);
+      abertos.forEach(m => { m.Resolvido = 'Sim'; });
+      renderAll();
+      try {
+        appData = await callServer('marcarApoioPago', { refId, autor: euSou() });
+        renderAll();
+        showToast('✅ Apoio marcado como pago!', 'ok');
+      } catch (err) {
+        abertos.forEach(m => { m.Resolvido = 'Não'; });
+        renderAll();
+        showToast('Erro: ' + err.message, 'err');
       }
     }
 
@@ -5434,9 +5623,9 @@
     function openConfigModal() {
       const c = appData.config;
       const fields = [
-        { key: 'Saldo_Itau_17_12', label: 'Saldo Itaú (R$)', val: c.saldoItau },
-        { key: 'Saldo_Premiaflex_19_12', label: 'Saldo Premiaflex (R$)', val: c.saldoPremiaflex },
-        { key: 'Caixinha_PicPay', label: 'Caixinha PicPay (R$)', val: c.caixinhaPicPay }
+        { key: 'Caixa_Helena', label: 'Caixa da Helena hoje (R$)', val: appData.kpis.caixaHelena },
+        { key: 'Caixa_Eduardo', label: 'Caixa do Eduardo hoje (R$)', val: appData.kpis.caixaEduardo },
+        { key: 'Caixinha_PicPay', label: 'Caixinha PicPay: saldo inicial (R$)', val: c.caixinhaPicPay }
       ];
 
       openModal(`
@@ -5851,7 +6040,7 @@
         document.getElementById('impFonte').innerHTML = optionsHtml(getLista('Fonte_Pagamento'), 'Cartão de Crédito');
         refreshImpMeio();
         const cd = getLista('Categoria_Despesa'), ce = getLista('Categoria_Entrada');
-        document.getElementById('impCat').innerHTML = '<option value="">Escolher depois</option>'
+        document.getElementById('impCat').innerHTML = '<option value="">✨ Automático (pelo histórico)</option>'
           + `<optgroup label="Despesas">${optionsHtml(cd, '')}</optgroup>`
           + (ce.length ? `<optgroup label="Entradas">${optionsHtml(ce, '')}</optgroup>` : '');
       }
@@ -5939,7 +6128,7 @@
       if (!file) return false;
       const modo = document.getElementById('impLer').value;
       const categoria = document.getElementById('impCat').value;
-      if (modo === 'lancar' && !categoria) { showToast('Escolha o tipo de despesa para lançar direto (ou use "Ler e revisar").', 'err'); return false; }
+      if (modo === 'lancar' && !categoria && !IS_FS) { showToast('Escolha o tipo de despesa para lançar direto (ou use "Ler e revisar").', 'err'); return false; }
       const btn = document.getElementById('impBtn');
       btn.disabled = true; btn.textContent = 'Enviando...';
       try {
@@ -5963,7 +6152,15 @@
         const novas = (appData.importacao || []).length - antes;
         const lancados = (appData.lancamentos || []).length - qtdLanc;
         const obs = (appData.anexos && appData.anexos[0] && appData.anexos[0].Observacao) || '';
-        if (lancados > 0) showToast(`✅ ${lancados} lançado(s)${novas > 0 ? ` • ${novas} para revisar` : ''}`, 'ok');
+        const res = IS_FS && window.SS_FS.ultimoEnvio;
+        if (res && (res.jaTinha || res.atualizados)) {
+          const partes = [];
+          if (res.lancados) partes.push(`✅ ${res.lancados} novo(s)`);
+          if (res.atualizados) partes.push(`🔄 ${res.atualizados} atualizado(s)`);
+          if (res.jaTinha) partes.push(`☑️ ${res.jaTinha} já estava(m) lançado(s)`);
+          if (res.revisar) partes.push(`👀 ${res.revisar} para revisar`);
+          showToast(partes.join(' • '), 'ok');
+        } else if (lancados > 0) showToast(`✅ ${lancados} lançado(s)${novas > 0 ? ` • ${novas} para revisar` : ''}`, 'ok');
         else if (novas > 0) showToast(`👀 ${novas} linha(s) lida(s). Revise abaixo.`, 'ok');
         else showToast(obs || '📁 Arquivo guardado.', obs && modo !== 'nao' ? 'err' : 'ok');
       } catch (err) {
@@ -6011,6 +6208,93 @@
       } catch (err) {
         showToast('Erro: ' + err.message, 'err');
       }
+    }
+
+    /* ==================== CAIXINHAS / INVESTIMENTOS ==================== */
+    function totaisCaixinhas() {
+      const t = {};
+      const picpay = Number((appData.config || {}).caixinhaPicPay || 0);
+      if (picpay) t.PicPay = picpay;
+      (appData.caixinhas || []).slice().reverse().forEach(c => { const k = c.Caixinha || 'Caixinha'; t[k] = (t[k] || 0) + Number(c.Valor || 0); });
+      return t;
+    }
+    /** Meta ligada à caixinha (a do último depósito que escolheu uma meta). */
+    function metaDaCaixinha(nome) {
+      const mov = (appData.caixinhas || []).find(c => c.Caixinha === nome && c.Meta_ID);
+      return mov ? (appData.metas || []).find(m => m.ID === mov.Meta_ID) : null;
+    }
+    function renderCaixinhas() {
+      const box = document.getElementById('caixinhasBar');
+      if (!box) return;
+      const t = totaisCaixinhas();
+      const nomes = Object.keys(t);
+      if (!nomes.length) { box.innerHTML = ''; return; }
+      const total = nomes.reduce((a, n) => a + t[n], 0);
+      box.innerHTML = `<span class="caixinha-chip" style="background:#00122f; color:#fff; cursor:default;">🐷 Guardado<b class="tnum">${fmtBRL(total)}</b></span>` +
+        nomes.map(n => { const m = metaDaCaixinha(n); const trava = m && Number(m.Valor_Atual || 0) < Number(m.Valor_Meta || 0);
+          return `<button type="button" class="caixinha-chip" onclick="openCaixinhaModal(${escapeHtml(JSON.stringify(n))})">${trava ? '🔒 ' : ''}${escapeHtml(n)}<b class="tnum">${fmtBRL(t[n])}</b></button>`; }).join('');
+    }
+    function openCaixinhaModal(nome) {
+      nome = nome || '';
+      const movs = (appData.caixinhas || []).filter(c => !nome || c.Caixinha === nome).slice(0, 8);
+      const meta = nome ? metaDaCaixinha(nome) : null;
+      openModal(`
+        <div class="modal-head">
+          <h3 class="modal-title">🐷 ${nome ? escapeHtml(nome) : 'Caixinha / investimento'}</h3>
+          <button onclick="closeModal()" class="modal-close-btn"><span class="material-symbols-outlined">close</span></button>
+        </div>
+        <form onsubmit="return saveCaixinha(event);" class="form-stack">
+          <p class="section-sub" style="margin:0;">O valor guardado sai do caixa de quem guardou. Resgatar devolve para o caixa.</p>
+          <div class="form-grid-2">
+            <div><label class="field-label">Movimento</label><select id="cxMov" class="field-input"><option value="g">🐷 Guardar</option><option value="r">↩️ Resgatar</option></select></div>
+            <div><label class="field-label">Quem</label><select id="cxQuem" class="field-input">${optionsHtml(getLista('Pessoa').length ? getLista('Pessoa') : ['Helena', 'Eduardo'], euSou())}</select></div>
+            <div><label class="field-label">Caixinha</label><input id="cxNome" list="cxNomes" required value="${escapeHtml(nome)}" placeholder="Ex.: Nubank Viagem, CDB, PicPay" class="field-input"><datalist id="cxNomes">${Object.keys(totaisCaixinhas()).concat(getLista('Caixinha')).filter((v, i, a) => a.indexOf(v) === i).map(n => `<option value="${escapeHtml(n)}">`).join('')}</datalist></div>
+            <div><label class="field-label">Valor (R$)</label><input id="cxVal" type="number" step="0.01" min="0.01" required class="field-input tnum"></div>
+            <div><label class="field-label">Data</label><input id="cxData" type="date" value="${hojeIso()}" class="field-input"></div>
+            <div><label class="field-label">Para a meta (opcional)</label><select id="cxMeta" class="field-input"><option value="">Nenhuma</option>${(appData.metas || []).filter(m => m.Status !== 'Concluído' || (meta && m.ID === meta.ID)).map(m => `<option value="${escapeHtml(m.ID)}" ${meta && meta.ID === m.ID ? 'selected' : ''}>${escapeHtml(m.Objetivo)}</option>`).join('')}</select></div>
+            <label class="col-span-2 hidden" id="cxForcarWrap" style="font-size:13px; display:flex; gap:6px; align-items:center;"><input id="cxForcar" type="checkbox"> Resgatar mesmo assim (a meta ainda não foi batida)</label>
+          </div>
+          ${movs.length ? `<div style="font-size:13px;">${movs.map(c => `<div style="display:flex; gap:8px; align-items:center; padding:5px 0; border-top:1px solid var(--ss-border);"><span class="tnum">${fmtDateBr(c.Data)}</span><span>${escapeHtml(c.Pessoa)}</span>${nome ? '' : `<span>${escapeHtml(c.Caixinha)}</span>`}<b class="tnum" style="margin-left:auto; color:${Number(c.Valor) >= 0 ? '#3f6212' : '#c2410c'};">${Number(c.Valor) >= 0 ? '+' : '-'} ${fmtBRL(Math.abs(c.Valor))}</b><button type="button" class="icon-action-btn" title="Apagar" onclick="removerCaixinha('${escapeHtml(c.ID)}')"><span class="material-symbols-outlined" style="font-size:16px;">delete</span></button></div>`).join('')}</div>` : ''}
+          <div class="modal-foot">
+            <button type="button" onclick="closeModal()" class="btn-secondary-sm">Cancelar</button>
+            <button type="submit" class="btn-primary-sm">Salvar</button>
+          </div>
+        </form>
+      `);
+    }
+    async function saveCaixinha(e) {
+      e.preventDefault();
+      const resgate = document.getElementById('cxMov').value === 'r';
+      const nome = document.getElementById('cxNome').value.trim();
+      const valor = Number(document.getElementById('cxVal').value || 0);
+      const metaId = document.getElementById('cxMeta').value;
+      // 🔒 Trava: caixinha ligada a uma meta só libera o resgate quando a meta é batida (ou se confirmar).
+      const meta = metaId ? (appData.metas || []).find(m => m.ID === metaId) : metaDaCaixinha(nome);
+      if (resgate && meta && Number(meta.Valor_Atual || 0) < Number(meta.Valor_Meta || 0) && !document.getElementById('cxForcar').checked) {
+        document.getElementById('cxForcarWrap').classList.remove('hidden');
+        showToast(`🔒 Caixinha trancada até bater a meta "${meta.Objetivo}" (${fmtBRL(meta.Valor_Atual)} de ${fmtBRL(meta.Valor_Meta)}).`, 'err');
+        return false;
+      }
+      if (resgate) {
+        const saldo = totaisCaixinhas()[nome] || 0;
+        if (valor > saldo + 0.005) { showToast(`Essa caixinha tem só ${fmtBRL(saldo)}.`, 'err'); return false; }
+      }
+      try {
+        appData = await callServer('addCaixinha', { pessoa: document.getElementById('cxQuem').value, caixinha: nome, valor: resgate ? -valor : valor,
+          data: document.getElementById('cxData').value, metaId: resgate ? (meta && meta.Status !== 'Concluído' ? meta.ID : '') : metaId });
+        closeModal();
+        renderAll();
+        showToast(resgate ? `↩️ ${fmtBRL(valor)} voltou para o caixa.` : `🐷 ${fmtBRL(valor)} guardado em ${nome}!`, 'ok');
+      } catch (err) { showToast('Erro: ' + err.message, 'err'); }
+      return false;
+    }
+    async function removerCaixinha(id) {
+      try {
+        appData = await callServer('removerCaixinha', id);
+        closeModal();
+        renderAll();
+        showToast('Movimento apagado.', 'ok');
+      } catch (err) { showToast('Erro: ' + err.message, 'err'); }
     }
 
     /* ==================== PEDIDO DE APOIO EM QUALQUER LANÇAMENTO ==================== */
@@ -6214,11 +6498,14 @@
     async function saveApoio(e, empId) {
       e.preventDefault();
       try {
-        appData = await callServer('atualizarApoioEmprestimo', {
-          id: empId,
-          pedidoApoio: document.getElementById('aPed').value,
-          chavePixBoleto: document.getElementById('aPix').value.trim()
-        });
+        const emp = appData.emprestimos.find(x => x.ID === empId) || {};
+        const pedido = document.getElementById('aPed').value;
+        const pix = document.getElementById('aPix').value.trim();
+        appData = await callServer('atualizarApoioEmprestimo', { id: empId, pedidoApoio: pedido, chavePixBoleto: pix });
+        if (pedido === 'Sim' && !apoiosAbertos(empId).length) {
+          appData = await callServer('addMensagem', { autor: euSou(), tipo: 'Pedido de Apoio', referenciaId: empId,
+            texto: `Consegue me ajudar com a parcela do ${emp.Origem || 'empréstimo'} (${fmtBRL(emp.Valor_Parcela)}${emp.Vencimento ? ', venc. ' + fmtDateBr(emp.Vencimento) : ''})?${pix ? ' • Pix/boleto: ' + pix : ''}` });
+        }
         closeModal();
         renderAll();
         showToast('Apoio atualizado.', 'ok');

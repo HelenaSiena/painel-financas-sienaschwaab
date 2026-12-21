@@ -11,7 +11,7 @@
   const fs = firebase.firestore();
   try { fs.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch (e) {}
 
-  const COLS = ['lancamentos', 'comentarios', 'mensagens', 'emprestimos', 'metas', 'tetos', 'economias', 'anexos', 'importacao'];
+  const COLS = ['lancamentos', 'comentarios', 'mensagens', 'emprestimos', 'metas', 'tetos', 'economias', 'anexos', 'importacao', 'caixinhas'];
   const db = { config: {}, listas: {} };
   COLS.forEach(c => { db[c] = []; });
   const sinc = {};          // "colecao/id" -> JSON estável do que está no Firestore
@@ -170,7 +170,8 @@
     else if (fn === 'addComentario') notificar('💬 ' + (p.autor || eu) + ' comentou um lançamento', 'Toque para ver.', String(p.texto || ''));
     else if (fn === 'addMeta') notificar('🎯 Nova meta no painel', 'Toque para ver as metas.', String(p.objetivo || '') + ' • ' + valor(p.valorMeta));
     else if (fn === 'addEmprestimo') notificar('🏦 Novo empréstimo cadastrado', 'Toque para ver.', String(p.origem || '') + ' • ' + valor(p.valorParcela) + '/mês');
-    else if (fn === 'atualizarApoioEmprestimo') notificar('🙏 Pedido de apoio em empréstimo', 'Toque para ver.', '', true);
+    else if (fn === 'marcarApoioPago') notificar('✅ Apoio pago', (p.autor || eu) + ' marcou o apoio como pago. Obrigada! 💜');
+    else if (fn === 'addCaixinha') notificar(Number(p.valor) >= 0 ? '🐷 ' + (p.pessoa || eu) + ' guardou ' + valor(p.valor) : '↩️ ' + (p.pessoa || eu) + ' resgatou ' + valor(-Number(p.valor)), 'Caixinha: ' + String(p.caixinha || '') + '.');
     else if (fn === 'addEconomia') notificar('💪 ' + (p.pessoa || eu) + ' economizou ' + valor(p.valor), 'Deixou de gastar com ' + String(p.item || '').replace(/^[^A-Za-zÀ-ú]+/, '') + '.');
     else if (fn === 'confirmarImportacao') notificar('📥 ' + (args[0] || []).length + ' lançamento(s) importado(s)', 'Toque para conferir.');
   }
@@ -185,7 +186,23 @@
     return `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}`;
   }
 
-  /** Envio de arquivo: o Apps Script guarda no Drive e lê; aqui as linhas vão para a revisão (ou viram lançamento). */
+  /** Texto sem acento/maiúscula, para comparar descrições. */
+  const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  /** Duas primeiras palavras "de verdade" da descrição (ex.: "ifood restaurante"), para achar a categoria no histórico. */
+  const chaveDesc = t => norm(t).split(' ').filter(w => w.length > 2 && !/^\d+$/.test(w)).slice(0, 2).join(' ');
+  const diasEntre = (a, b) => Math.abs((Date.parse(a) - Date.parse(b)) / 864e5);
+  /** "3/10" e "03/10" são a mesma parcela; se um dos lados não tem parcela, não impede. */
+  function mesmaParcela(a, b) {
+    const pa = String(a || '').match(/(\d+)\s*\/\s*(\d+)/), pb = String(b || '').match(/(\d+)\s*\/\s*(\d+)/);
+    if (!pa || !pb || Number(pa[2]) <= 1 || Number(pb[2]) <= 1) return true;
+    return Number(pa[1]) === Number(pb[1]) && Number(pa[2]) === Number(pb[2]);
+  }
+
+  /**
+   * Envio de arquivo: o Apps Script guarda no Drive e lê as linhas. Aqui cada linha é comparada com o que já existe:
+   * mesmo valor, data até 3 dias de diferença e mesma parcela = já lançado (se estava Pendente, vira Fatura Aberta/Realizado).
+   * O resto é novo: ganha a categoria escolhida ou a do histórico e é lançado direto (ou vai para revisão sem categoria).
+   */
   async function enviarAnexo(p) {
     const r = await chamarAS('lerArquivoFb', { nome: p.nome, mimeType: p.mimeType, base64: p.base64, lerLinhas: p.lerLinhas });
     const anexoId = novoId('A-');
@@ -195,22 +212,47 @@
     const meio = String(p.meioPagamento || '');
     const autor = String(p.usuario || SS_FS.pessoa());
     const entradas = (db.listas.Categoria_Entrada || []);
-    let lancados = 0;
+    const catHist = {};
+    db.lancamentos.forEach(l => { const k = chaveDesc(l.Descricao); if (k && l.Categoria) catHist[k] = l.Categoria; });
+    const usados = {};
+    const res = { lancados: 0, atualizados: 0, jaTinha: 0, revisar: 0 };
+    const lancadosAgora = [];
     linhas.forEach((ln, i) => {
-      const dup = db.lancamentos.find(l => String(l.Data).slice(0, 10) === ln.data && Math.abs(Math.abs(Number(l.Valor)) - Math.abs(ln.valor)) < 0.005);
-      const linha = { ID: anexoId.replace('A-', 'I-') + '-' + (i + 1), Anexo_ID: anexoId, Data: ln.data, Descricao: ln.descricao, Valor: ln.valor, Parcela: ln.parcela || '1/1', Meio_Pagamento: meio, Fonte_Pagamento: fonte, Usuario: autor, Status: 'A revisar', Duplicado_De: dup ? dup.ID : '', Categoria: categoria };
-      if (p.lancarDireto && categoria && !dup) {
-        const tipo = (entradas.indexOf(categoria) >= 0 || ln.valor < 0) ? 'Receita' : 'Despesa';
-        db.lancamentos.push({ ID: novoId('L-'), Data: ln.data, Usuario: autor, Email: '', Tipo: tipo, Categoria: categoria, Descricao: ln.descricao, Valor: Math.abs(ln.valor), Meio_Pagamento: meio, Fonte_Pagamento: fonte, Parcela: ln.parcela || '1/1', Status: fonte === 'Cartão de Crédito' && tipo === 'Despesa' ? 'Fatura Aberta' : 'Realizado', Observacao: 'Importado de ' + anexoId });
-        linha.Status = 'Importado';
-        lancados++;
+      const v = Math.abs(Number(ln.valor || 0));
+      const candidatos = db.lancamentos.filter(l => !usados[l.ID] && Math.abs(Math.abs(Number(l.Valor || 0)) - v) < 0.005 &&
+        ln.data && l.Data && diasEntre(String(l.Data).slice(0, 10), ln.data) <= 3 && mesmaParcela(l.Parcela, ln.parcela));
+      const dup = candidatos.find(l => chaveDesc(l.Descricao) && chaveDesc(l.Descricao) === chaveDesc(ln.descricao)) || candidatos[0];
+      if (dup) {
+        usados[dup.ID] = true;
+        if (String(dup.Status) === 'Pendente') {
+          dup.Status = (fonte === 'Cartão de Crédito' && dup.Tipo !== 'Receita') ? 'Fatura Aberta' : 'Realizado';
+          if (!dup.Meio_Pagamento && meio) dup.Meio_Pagamento = meio;
+          res.atualizados++;
+        } else res.jaTinha++;
+        return;
       }
+      const naRevisao = db.importacao.find(x => x.Status === 'A revisar' && x.Data === ln.data && Math.abs(Math.abs(Number(x.Valor || 0)) - v) < 0.005 && norm(x.Descricao) === norm(ln.descricao));
+      if (naRevisao) { res.jaTinha++; return; }
+      const cat = categoria || catHist[chaveDesc(ln.descricao)] || '';
+      const linha = { ID: anexoId.replace('A-', 'I-') + '-' + (i + 1), Anexo_ID: anexoId, Data: ln.data, Descricao: ln.descricao, Valor: ln.valor, Parcela: ln.parcela || '1/1', Meio_Pagamento: meio, Fonte_Pagamento: fonte, Usuario: autor, Status: 'A revisar', Duplicado_De: '', Categoria: cat };
+      if (p.lancarDireto && cat) {
+        const tipo = (entradas.indexOf(cat) >= 0 || ln.valor < 0) ? 'Receita' : 'Despesa';
+        const novo = { ID: novoId('L-'), Data: ln.data, Usuario: autor, Email: '', Tipo: tipo, Categoria: cat, Descricao: ln.descricao, Valor: v, Meio_Pagamento: meio, Fonte_Pagamento: fonte, Parcela: ln.parcela || '1/1', Status: fonte === 'Cartão de Crédito' && tipo === 'Despesa' ? 'Fatura Aberta' : 'Realizado', Observacao: 'Importado de ' + anexoId, Criado_Em: Date.now() };
+        db.lancamentos.push(novo);
+        usados[novo.ID] = true;
+        lancadosAgora.push(novo);
+        linha.Status = 'Importado';
+        res.lancados++;
+      } else res.revisar++;
       db.importacao.push(linha);
     });
-    db.anexos.push({ ID: anexoId, Data_Hora: agoraBr(), Autor: autor, Nome: p.nome, Tipo_Arquivo: String(r.ext || '').toUpperCase(), Link: r.link || '', Meio_Pagamento: meio, Lancamento_ID: String(p.lancamentoId || ''), Linhas_Lidas: linhas.length, Observacao: r.obs || (lancados ? lancados + ' lançado(s) direto' + (categoria ? ' em ' + categoria : '') + '.' : '') });
+    SS_FS.ultimoEnvio = res;
+    const resumo = [res.lancados ? res.lancados + ' novo(s)' : '', res.atualizados ? res.atualizados + ' atualizado(s)' : '', res.jaTinha ? res.jaTinha + ' já lançado(s)' : '', res.revisar ? res.revisar + ' para revisar' : ''].filter(Boolean).join(', ');
+    db.anexos.push({ ID: anexoId, Data_Hora: agoraBr(), Autor: autor, Nome: p.nome, Tipo_Arquivo: String(r.ext || '').toUpperCase(), Link: r.link || '', Meio_Pagamento: meio, Lancamento_ID: String(p.lancamentoId || ''), Linhas_Lidas: linhas.length, Observacao: r.obs || (resumo ? resumo + '.' : '') });
     db.config.Ultima_Atualizacao = agoraBr();
     await salvar();
-    if (lancados) notificar(lancados === 1 ? '🧾 ' + categoria + ': ' + valor(Math.abs(linhas[0].valor)) : '📥 ' + lancados + ' lançamentos (' + categoria + ')', autor + ' lançou pelo envio de arquivo.', lancados === 1 ? String(linhas[0].descricao || '') : '');
+    if (lancadosAgora.length === 1 && !res.atualizados) notificar('🧾 ' + lancadosAgora[0].Categoria + ': ' + valor(lancadosAgora[0].Valor), autor + ' lançou pelo envio de arquivo.', String(lancadosAgora[0].Descricao || ''));
+    else if (res.lancados || res.atualizados) notificar('📥 Fatura atualizada por ' + autor, resumo + '.');
   }
 
   /** Copia a planilha antiga para o Firestore (mantém os mesmos IDs; pode rodar de novo sem duplicar). */

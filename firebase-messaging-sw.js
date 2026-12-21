@@ -1,6 +1,6 @@
 /* Service worker do app Painel SS: recebe as notificações do Firebase e guarda a "casca" para abrir rápido. */
-const VERSAO_CASCA = 'painel-ss-v2';
-const ARQUIVOS = ['./', 'index.html', 'config.js', 'manifest.webmanifest',
+const VERSAO_CASCA = 'painel-ss-v5';
+const ARQUIVOS = ['./', 'index.html', 'config.js', 'app-ponte.js', 'manifest.webmanifest',
   'firebase-app-compat.js', 'firebase-messaging-compat.js',
   'icon-192.png', 'icon-512.png', 'maskable-512.png', 'badge-96.png'];
 
@@ -45,12 +45,17 @@ self.addEventListener('activate', (event) => {
     .then(() => self.clients.claim()));
 });
 
-// Arquivos da casca: tenta a internet primeiro (pega atualizações) e usa a cópia guardada se estiver sem sinal.
+// Arquivos do app: abre na hora com a cópia guardada e busca a versão nova em segundo plano
+// (a atualização aparece na próxima vez que o app for aberto). Sem cópia, vai direto à internet.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  event.respondWith(fetch(req).then((res) => {
-    if (res.ok) { const copia = res.clone(); caches.open(VERSAO_CASCA).then((c) => c.put(req, copia)); }
-    return res;
-  }).catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('index.html'))));
+  event.respondWith(caches.open(VERSAO_CASCA).then((cache) => cache.match(req, { ignoreSearch: true }).then((guardada) => {
+    const daRede = fetch(req).then((res) => {
+      if (res.ok) cache.put(req, res.clone());
+      return res;
+    });
+    if (guardada) { event.waitUntil(daRede.catch(() => {})); return guardada; }
+    return daRede.catch(() => cache.match('index.html'));
+  })));
 });

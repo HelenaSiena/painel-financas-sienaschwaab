@@ -42,14 +42,19 @@
     timerMudanca = setTimeout(() => { if (aoMudarCb) try { aoMudarCb(); } catch (e) { console.warn(e); } }, 120);
   }
 
+  // Resolve quando cada coleção já respondeu uma vez, mesmo que só com a cópia guardada no aparelho.
+  let comCache = null, avisarCache = null, faltamCache = 0;
+  const marcarCache = () => { if (--faltamCache === 0 && avisarCache) avisarCache(); };
   function ligar() {
     if (pronto) return pronto;
+    faltamCache = COLS.length + 1;
+    comCache = new Promise(res => { avisarCache = res; });
     pronto = new Promise((resolve) => {
       let faltam = COLS.length + 1;
       const marcar = () => { if (--faltam === 0) resolve(); };
       setTimeout(resolve, 6000); // sem internet: abre com o que estiver guardado no aparelho
       COLS.forEach(col => {
-        let primeira = true;
+        let primeira = true, primeiraCache = true;
         // Mensagens: só as 300 mais recentes (a conversa cresce sem parar e cada abertura do app conta leituras no Firebase).
         const consulta = col === 'mensagens' ? fs.collection(col).orderBy('_o', 'desc').limit(300) : fs.collection(col);
         desligar.push(consulta.onSnapshot({ includeMetadataChanges: true }, snap => {
@@ -57,12 +62,13 @@
           Object.keys(sinc).forEach(k => { if (k.indexOf(col + '/') === 0) delete sinc[k]; });
           snap.docs.forEach(d => { sinc[col + '/' + d.id] = estavel(d.data()); });
           db[col] = lista;
+          if (primeiraCache) { primeiraCache = false; marcarCache(); }
           // Só conta como "carregado" quando a resposta veio do servidor (não só da cópia do aparelho).
           if (primeira) { if (!snap.metadata.fromCache || navigator.onLine === false) { primeira = false; marcar(); } else avisarMudanca(); }
           else if (!snap.metadata.hasPendingWrites) avisarMudanca();
-        }, err => { console.error('Firestore', col, err); if (primeira) { primeira = false; marcar(); } avisarErro(err); }));
+        }, err => { console.error('Firestore', col, err); if (primeiraCache) { primeiraCache = false; marcarCache(); } if (primeira) { primeira = false; marcar(); } avisarErro(err); }));
       });
-      let primeiraP = true;
+      let primeiraP = true, primeiraPCache = true;
       desligar.push(fs.collection('painel').onSnapshot({ includeMetadataChanges: true }, snap => {
         snap.docs.forEach(d => {
           const v = (d.data() || {}).v || {};
@@ -70,9 +76,10 @@
           if (d.id === 'listas') db.listas = v;
           sinc['painel/' + d.id] = estavel(v);
         });
+        if (primeiraPCache) { primeiraPCache = false; marcarCache(); }
         if (primeiraP) { if (!snap.metadata.fromCache || navigator.onLine === false) { primeiraP = false; marcar(); } else avisarMudanca(); }
         else if (!snap.metadata.hasPendingWrites) avisarMudanca();
-      }, err => { console.error('Firestore painel', err); if (primeiraP) { primeiraP = false; marcar(); } avisarErro(err); }));
+      }, err => { console.error('Firestore painel', err); if (primeiraPCache) { primeiraPCache = false; marcarCache(); } if (primeiraP) { primeiraP = false; marcar(); } avisarErro(err); }));
     });
     return pronto;
   }
@@ -320,6 +327,12 @@
       await ligar();
     },
     async preparar() { await ligar(); },
+    /** Ao reabrir o app: mostra logo o que está guardado no aparelho; as novidades chegam depois. */
+    async prepararRapido() {
+      const tudo = ligar();
+      await Promise.race([comCache, tudo]);
+      if (SS_FS.vazio()) await tudo; // nada guardado (1ª vez neste aparelho): espera o servidor
+    },
     async sair() { parar(); await auth.signOut(); },
     /** Apaga a conversa inteira (inclusive as mensagens antigas que não estão carregadas). */
     async apagarMensagens() {

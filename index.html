@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#00122f">
+  <title>Painel SS</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    html, body { margin: 0; height: 100%; background: #00122f; overflow: hidden;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    #painel { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #00122f; }
+    #abrindo { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 16px; color: #fff; z-index: 1; transition: opacity .3s; }
+    #abrindo img { width: 88px; height: 88px; border-radius: 22px; }
+    #abrindo p { margin: 0; opacity: .75; font-size: 14px; text-align: center; max-width: 320px; line-height: 1.5; }
+    #abrindo.sumir { opacity: 0; pointer-events: none; }
+    .barra { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 2; display: none;
+      align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: #fff; color: #00122f;
+      box-shadow: 0 10px 30px rgba(0,0,0,.35); font-size: 14px; line-height: 1.35; }
+    .barra.ver { display: flex; }
+    .barra span { flex: 1; }
+    .barra button { border: 0; border-radius: 10px; padding: 9px 14px; font-weight: 700; font-size: 14px; cursor: pointer; }
+    .barra .sim { background: #003CFD; color: #fff; }
+    .barra .nao { background: #EEF2FF; color: #0C23AB; }
+  </style>
+</head>
+<body>
+  <div id="abrindo">
+    <img src="icon-192.png" alt="">
+    <p id="abrindoTxt">Abrindo o Painel SS...</p>
+  </div>
+  <iframe id="painel" title="Painel Financeiro SS" allow="clipboard-write; clipboard-read"></iframe>
+
+  <div id="barraNotif" class="barra">
+    <span>🔔 Quer receber avisos de mensagens e novidades neste aparelho?</span>
+    <button class="nao" onclick="adiarNotificacoes()">Agora não</button>
+    <button class="sim" onclick="ativarNotificacoes()">Ativar</button>
+  </div>
+  <div id="barraOffline" class="barra"><span>📡 Sem internet. O painel volta sozinho quando a conexão voltar.</span></div>
+
+  <script src="config.js"></script>
+  <script src="firebase-app-compat.js"></script>
+  <script src="firebase-messaging-compat.js"></script>
+  <script>
+    const C = self.PAINEL_CONFIG || {};
+    const iframe = document.getElementById('painel');
+    const appUrl = location.origin + location.pathname.replace(/index\.html$/, '');
+    const fbOk = !!(C.firebase && C.firebase.apiKey && C.vapidKey);
+    let swReg = null;
+    let messaging = null;
+    let srcAtual = '';
+
+    function guardado(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+    function guardar(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+    function carregarPainel(fcm) {
+      const u = new URL(C.execUrl);
+      u.searchParams.set('appUrl', appUrl);
+      if (fcm) u.searchParams.set('fcm', fcm);
+      const novo = u.toString();
+      if (novo === srcAtual) return;
+      srcAtual = novo;
+      iframe.src = novo;
+    }
+    iframe.addEventListener('load', () => document.getElementById('abrindo').classList.add('sumir'));
+
+    function iniciarFirebase() {
+      if (!fbOk || messaging || typeof firebase === 'undefined') return messaging;
+      try {
+        firebase.initializeApp(C.firebase);
+        messaging = firebase.messaging();
+        // Com o app aberto na tela, o Firebase não mostra o aviso sozinho: mostramos aqui.
+        messaging.onMessage((p) => {
+          const n = p.notification || p.data || {};
+          if (swReg) swReg.showNotification(n.title || 'Painel SS', {
+            body: n.body || '', icon: 'icon-192.png', badge: 'badge-96.png', tag: 'painel-ss', renotify: true
+          });
+        });
+      } catch (e) { console.warn('Firebase não iniciado:', e); messaging = null; }
+      return messaging;
+    }
+
+    async function obterCodigoAparelho() {
+      if (!iniciarFirebase() || !swReg) return '';
+      try {
+        const tk = await messaging.getToken({ vapidKey: C.vapidKey, serviceWorkerRegistration: swReg });
+        if (tk) guardar('fcm_token', tk);
+        return tk || '';
+      } catch (e) {
+        console.warn('Sem código de notificação:', e);
+        return '';
+      }
+    }
+
+    async function ativarNotificacoes() {
+      document.getElementById('barraNotif').classList.remove('ver');
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') return;
+      const tk = await obterCodigoAparelho();
+      if (tk) carregarPainel(tk); // o painel cadastra este aparelho sozinho
+    }
+    function adiarNotificacoes() {
+      document.getElementById('barraNotif').classList.remove('ver');
+      guardar('notif_adiada', String(Date.now()));
+    }
+
+    async function iniciar() {
+      if (!C.execUrl || C.execUrl.indexOf('/exec') < 0) {
+        document.getElementById('abrindoTxt').textContent = 'Falta configurar o link do painel no arquivo config.js.';
+        return;
+      }
+      // Abre o painel na hora (com o último código do aparelho, se já houver).
+      const salvo = ('Notification' in window) && Notification.permission === 'granted' ? guardado('fcm_token') : '';
+      carregarPainel(salvo);
+
+      if ('serviceWorker' in navigator) {
+        try { swReg = await navigator.serviceWorker.register('firebase-messaging-sw.js', { scope: './' }); } catch (e) { console.warn(e); }
+      }
+      const temPush = fbOk && swReg && 'Notification' in window && 'PushManager' in window;
+      if (!temPush) return;
+      if (Notification.permission === 'granted') {
+        const tk = await obterCodigoAparelho();
+        if (tk && tk !== salvo) carregarPainel(tk); // código mudou: recarrega para cadastrar de novo
+      } else if (Notification.permission === 'default') {
+        const adiada = Number(guardado('notif_adiada') || 0);
+        if (Date.now() - adiada > 3 * 24 * 3600 * 1000) setTimeout(() => document.getElementById('barraNotif').classList.add('ver'), 2500);
+      }
+    }
+
+    function estadoRede() { document.getElementById('barraOffline').classList.toggle('ver', !navigator.onLine); }
+    window.addEventListener('online', () => { estadoRede(); if (!iframe.src) iniciar(); });
+    window.addEventListener('offline', estadoRede);
+    estadoRede();
+    iniciar();
+  </script>
+</body>
+</html>

@@ -52,6 +52,11 @@
     let swReg = null;
     let messaging = null;
     let srcAtual = '';
+    // v4.5: diagnóstico das notificações e nome do aparelho, mandados ao painel.
+    let fcmStatus = 'sem-suporte';
+    let fcmErro = '';
+    let aparelho = '';
+    const acao = new URLSearchParams(location.search).get('acao') || '';
 
     function guardado(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
     function guardar(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -60,6 +65,10 @@
       const u = new URL(C.execUrl);
       u.searchParams.set('appUrl', appUrl);
       if (fcm) u.searchParams.set('fcm', fcm);
+      if (fcmStatus) u.searchParams.set('fcmStatus', fcm ? 'ok' : fcmStatus);
+      if (fcmErro && !fcm) u.searchParams.set('fcmErro', fcmErro.slice(0, 110));
+      if (aparelho) u.searchParams.set('aparelho', aparelho);
+      if (acao) u.searchParams.set('acao', acao);
       const novo = u.toString();
       if (novo === srcAtual) return;
       srcAtual = novo;
@@ -87,10 +96,13 @@
       if (!iniciarFirebase() || !swReg) return '';
       try {
         const tk = await messaging.getToken({ vapidKey: C.vapidKey, serviceWorkerRegistration: swReg });
-        if (tk) guardar('fcm_token', tk);
+        if (tk) { guardar('fcm_token', tk); fcmStatus = 'ok'; fcmErro = ''; }
+        else { fcmStatus = 'erro'; fcmErro = 'codigo vazio'; }
         return tk || '';
       } catch (e) {
         console.warn('Sem código de notificação:', e);
+        fcmStatus = 'erro';
+        fcmErro = String((e && (e.code || e.name)) || '') + ' ' + String((e && e.message) || e || '').replace(/[^A-Za-z0-9 :._()\-]/g, ' ').slice(0, 80);
         return '';
       }
     }
@@ -98,9 +110,11 @@
     async function ativarNotificacoes() {
       document.getElementById('barraNotif').classList.remove('ver');
       const perm = await Notification.requestPermission();
-      if (perm !== 'granted') return;
+      if (perm !== 'granted') { fcmStatus = perm === 'denied' ? 'negado' : 'sem-permissao'; srcAtual = ''; carregarPainel(''); return; }
+      if (!swReg) { try { swReg = await navigator.serviceWorker.register('firebase-messaging-sw.js', { scope: './' }); } catch (e) {} }
       const tk = await obterCodigoAparelho();
-      if (tk) carregarPainel(tk); // o painel cadastra este aparelho sozinho
+      srcAtual = '';
+      carregarPainel(tk); // o painel cadastra este aparelho sozinho (ou mostra o erro)
     }
     function adiarNotificacoes() {
       document.getElementById('barraNotif').classList.remove('ver');
@@ -112,8 +126,20 @@
         document.getElementById('abrindoTxt').textContent = 'Falta configurar o link do painel no arquivo config.js.';
         return;
       }
+      // Nome do aparelho (o Chrome esconde o modelo no texto do navegador).
+      try {
+        if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+          const h = await Promise.race([navigator.userAgentData.getHighEntropyValues(['model']), new Promise(r => setTimeout(() => r({}), 400))]);
+          aparelho = String(h.model || '').slice(0, 40);
+        }
+      } catch (e) {}
+      if ('Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window) {
+        fcmStatus = Notification.permission === 'granted' ? 'erro' : (Notification.permission === 'denied' ? 'negado' : 'sem-permissao');
+        if (Notification.permission === 'granted') fcmErro = 'aguardando codigo';
+      }
       // Abre o painel na hora (com o último código do aparelho, se já houver).
       const salvo = ('Notification' in window) && Notification.permission === 'granted' ? guardado('fcm_token') : '';
+      if (salvo) fcmStatus = 'ok';
       carregarPainel(salvo);
 
       if ('serviceWorker' in navigator) {
@@ -124,11 +150,19 @@
       if (Notification.permission === 'granted') {
         const tk = await obterCodigoAparelho();
         if (tk && tk !== salvo) carregarPainel(tk); // código mudou: recarrega para cadastrar de novo
+        else if (!tk && salvo) { guardar('fcm_token', ''); srcAtual = ''; carregarPainel(''); } // código antigo não vale mais: mostra o erro
       } else if (Notification.permission === 'default') {
         const adiada = Number(guardado('notif_adiada') || 0);
         if (Date.now() - adiada > 3 * 24 * 3600 * 1000) setTimeout(() => document.getElementById('barraNotif').classList.add('ver'), 2500);
       }
     }
+
+    // O painel (dentro do quadro) pede para ativar as notificações pelo botão em Configurações.
+    window.addEventListener('message', (ev) => {
+      const okOrigem = /^https:\/\/([a-z0-9-]+\.)*(googleusercontent\.com|google\.com)$/.test(ev.origin);
+      if (!okOrigem || !ev.data || ev.data.painelSS !== 'ativar-notif') return;
+      ativarNotificacoes();
+    });
 
     function estadoRede() { document.getElementById('barraOffline').classList.toggle('ver', !navigator.onLine); }
     window.addEventListener('online', () => { estadoRede(); if (!iframe.src) iniciar(); });

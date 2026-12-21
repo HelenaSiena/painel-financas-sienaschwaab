@@ -1,5 +1,5 @@
 /* Service worker do app Painel SS: recebe as notificações do Firebase e guarda a "casca" para abrir rápido. */
-const VERSAO_CASCA = 'painel-ss-v1';
+const VERSAO_CASCA = 'painel-ss-v2';
 const ARQUIVOS = ['./', 'index.html', 'config.js', 'manifest.webmanifest',
   'firebase-app-compat.js', 'firebase-messaging-compat.js',
   'icon-192.png', 'icon-512.png', 'maskable-512.png', 'badge-96.png'];

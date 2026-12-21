@@ -1,0 +1,5 @@
+Bibliotecas usadas para ler arquivos no próprio aparelho (sem enviar o conteúdo para servidor):
+- pdf/  : pdf.js (pdfjs-dist 6.5.438), Mozilla, licença Apache-2.0 (pdf/LICENSE.txt)
+- ocr/  : tesseract.js 7.0.0 e tesseract.js-core 7.0.0, licença Apache-2.0 (ocr/LICENSE-*.txt|md)
+- ocr/por.traineddata.gz : dados de português do Tesseract (@tesseract.js-data/por 1.0.0, 4.0.0_best_int), Apache-2.0
+Baixadas do registro npm. Para atualizar, troque os arquivos e mude CACHE_LIBS no firebase-messaging-sw.js.

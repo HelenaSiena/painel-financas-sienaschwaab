@@ -204,7 +204,16 @@
    * O resto é novo: ganha a categoria escolhida ou a do histórico e é lançado direto (ou vai para revisão sem categoria).
    */
   async function enviarAnexo(p) {
-    const r = await chamarAS('lerArquivoFb', { nome: p.nome, mimeType: p.mimeType, base64: p.base64, lerLinhas: p.lerLinhas });
+    // 1º tenta ler no próprio aparelho (mais rápido e o conteúdo não sai do celular para ser lido).
+    // O arquivo vai para o Drive em segundo plano, só para ficar guardado como comprovante.
+    let r = null;
+    if (p.lerLinhas && p.arquivo && window.SS_LEITOR) {
+      try { r = await window.SS_LEITOR.ler(p.arquivo, window.SS_AO_PROGRESSO); }
+      catch (e) { console.warn('Leitura no aparelho falhou, tentando no servidor:', e); r = null; }
+    }
+    const lidoAqui = !!r || !p.lerLinhas;
+    if (!r && p.lerLinhas) r = await chamarAS('lerArquivoFb', { nome: p.nome, mimeType: p.mimeType, base64: p.base64, lerLinhas: true });
+    if (!r) r = { linhas: [], ext: String(p.nome || '').split('.').pop(), obs: '' };
     const anexoId = novoId('A-');
     const linhas = r.linhas || [];
     const categoria = String(p.categoria || '');
@@ -248,11 +257,19 @@
     });
     SS_FS.ultimoEnvio = res;
     const resumo = [res.lancados ? res.lancados + ' novo(s)' : '', res.atualizados ? res.atualizados + ' atualizado(s)' : '', res.jaTinha ? res.jaTinha + ' já lançado(s)' : '', res.revisar ? res.revisar + ' para revisar' : ''].filter(Boolean).join(', ');
-    db.anexos.push({ ID: anexoId, Data_Hora: agoraBr(), Autor: autor, Nome: p.nome, Tipo_Arquivo: String(r.ext || '').toUpperCase(), Link: r.link || '', Meio_Pagamento: meio, Lancamento_ID: String(p.lancamentoId || ''), Linhas_Lidas: linhas.length, Observacao: r.obs || (resumo ? resumo + '.' : '') });
+    db.anexos.push({ ID: anexoId, Data_Hora: agoraBr(), Autor: autor, Nome: p.nome, Tipo_Arquivo: String(r.ext || '').toUpperCase(), Link: r.link || (lidoAqui ? 'enviando' : ''), Meio_Pagamento: meio, Lancamento_ID: String(p.lancamentoId || ''), Linhas_Lidas: linhas.length, Observacao: r.obs || (resumo ? resumo + '.' : '') });
     db.config.Ultima_Atualizacao = agoraBr();
     await salvar();
+    if (lidoAqui) guardarNoDrive(anexoId, p);
     if (lancadosAgora.length === 1 && !res.atualizados) notificar('🧾 ' + lancadosAgora[0].Categoria + ': ' + valor(lancadosAgora[0].Valor), autor + ' lançou pelo envio de arquivo.', String(lancadosAgora[0].Descricao || ''));
     else if (res.lancados || res.atualizados) notificar('📥 Fatura atualizada por ' + autor, resumo + '.');
+  }
+
+  /** Manda o arquivo para a pasta do Drive sem segurar a tela; quando termina, põe o link no anexo. */
+  function guardarNoDrive(anexoId, p) {
+    chamarAS('lerArquivoFb', { nome: p.nome, mimeType: p.mimeType, base64: p.base64, lerLinhas: false })
+      .then(res => { const a = db.anexos.find(x => x.ID === anexoId); if (a) { a.Link = (res && res.link) || ''; return salvar().then(avisarMudanca); } })
+      .catch(e => { console.warn('Arquivo não foi para o Drive:', e); const a = db.anexos.find(x => x.ID === anexoId); if (a) { a.Link = ''; a.Observacao = (a.Observacao ? a.Observacao + ' ' : '') + 'O arquivo não foi guardado no Drive.'; salvar().catch(() => {}); } });
   }
 
   /** Copia a planilha antiga para o Firestore (mantém os mesmos IDs; pode rodar de novo sem duplicar). */

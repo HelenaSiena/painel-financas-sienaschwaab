@@ -2932,7 +2932,7 @@
             <div class="card-head">
               <div>
                 <h3 class="card-title">Enviar fatura, extrato ou comprovante</h3>
-                <p class="card-sub">📷 Foto, 🧾 PDF, 📊 planilha ou extrato (até 10 MB). Pode mandar a fatura do mês de novo: o que já está lançado é reconhecido e só entra o que é novo.</p>
+                <p class="card-sub">📷 Foto, 🧾 PDF, 📊 planilha ou extrato (até 10 MB), lidos no próprio aparelho. Pode mandar a fatura do mês de novo: o que já está lançado é reconhecido e só entra o que é novo.</p>
               </div>
               <span class="material-symbols-outlined" style="color:var(--ss-impulse); font-size:22px;">upload_file</span>
             </div>
@@ -3165,6 +3165,7 @@
   <script src="firebase-firestore-compat.js"></script>
   <script src="firebase-messaging-compat.js"></script>
   <script src="motor-firestore.js"></script>
+  <script src="leitor-local.js"></script>
   <script src="app-ponte.js"></script>
   <script>
     /* =====================================================================
@@ -6078,7 +6079,7 @@
         anexos.map(a => `
           <div class="cfg-form-row" style="align-items:center;">
             <div class="cfg-field-wrap">
-              <strong>${a.Link ? `<a href="${escapeHtml(a.Link)}" target="_blank" rel="noopener">${escapeHtml(a.Nome)}</a>` : escapeHtml(a.Nome)}</strong>
+              <strong>${/^https:\/\//.test(a.Link || '') ? `<a href="${escapeHtml(a.Link)}" target="_blank" rel="noopener">${escapeHtml(a.Nome)}</a>` : escapeHtml(a.Nome) + (a.Link === 'enviando' ? ' ⏳' : '')}</strong>
               <div class="section-sub">${escapeHtml(a.Data_Hora)} • ${escapeHtml(a.Autor)}${a.Meio_Pagamento ? ' • ' + escapeHtml(a.Meio_Pagamento) : ''} • ${a.Linhas_Lidas} linha(s) lida(s)</div>
               ${a.Observacao ? `<div class="section-sub bad-txt">${escapeHtml(a.Observacao)}</div>` : ''}
             </div>
@@ -6138,8 +6139,9 @@
         const antes = (appData.importacao || []).length;
         const qtdLanc = (appData.lancamentos || []).length;
         btn.textContent = modo === 'nao' ? 'Enviando...' : 'Lendo...';
+        window.SS_AO_PROGRESSO = (t) => { btn.textContent = t; };
         appData = await callServer('enviarAnexo', {
-          nome: file.name || 'arquivo', mimeType: file.type, base64,
+          nome: file.name || 'arquivo', mimeType: file.type, base64, arquivo: file,
           usuario: document.getElementById('impQuem').value,
           fontePagamento: document.getElementById('impFonte').value,
           meioPagamento: document.getElementById('impMeio').value,
@@ -6166,6 +6168,7 @@
       } catch (err) {
         showToast('Erro: ' + err.message, 'err');
       } finally {
+        window.SS_AO_PROGRESSO = null;
         btn.disabled = false; btn.textContent = 'Enviar';
       }
       return false;

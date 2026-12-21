@@ -1,6 +1,8 @@
 /* Service worker do app Painel SS: recebe as notificações do Firebase e guarda a "casca" para abrir rápido. */
-const VERSAO_CASCA = 'painel-ss-v6-1';
-const ARQUIVOS = ['./', 'index.html', 'config.js', 'app-ponte.js', 'motor-firestore.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js', 'manifest.webmanifest',
+const VERSAO_CASCA = 'painel-ss-v6-2';
+// Leitores de PDF/foto (libs/): ficam guardados à parte e não são baixados de novo a cada atualização do app.
+const CACHE_LIBS = 'painel-ss-libs-v1';
+const ARQUIVOS = ['./', 'index.html', 'config.js', 'app-ponte.js', 'motor-firestore.js', 'leitor-local.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js', 'manifest.webmanifest',
   'firebase-app-compat.js', 'firebase-messaging-compat.js',
   'icon-192.png', 'icon-512.png', 'maskable-512.png', 'badge-96.png'];
 
@@ -41,7 +43,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys()
-    .then((ks) => Promise.all(ks.filter((k) => k !== VERSAO_CASCA).map((k) => caches.delete(k))))
+    .then((ks) => Promise.all(ks.filter((k) => k !== VERSAO_CASCA && k !== CACHE_LIBS).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -50,6 +52,10 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  if (new URL(req.url).pathname.indexOf('/libs/') >= 0) {
+    event.respondWith(caches.open(CACHE_LIBS).then((c) => c.match(req).then((g) => g || fetch(req).then((res) => { if (res.ok) c.put(req, res.clone()); return res; }))));
+    return;
+  }
   event.respondWith(caches.open(VERSAO_CASCA).then((cache) => cache.match(req, { ignoreSearch: true }).then((guardada) => {
     const daRede = fetch(req).then((res) => {
       if (res.ok) cache.put(req, res.clone());

@@ -50,7 +50,9 @@
       setTimeout(resolve, 6000); // sem internet: abre com o que estiver guardado no aparelho
       COLS.forEach(col => {
         let primeira = true;
-        desligar.push(fs.collection(col).onSnapshot({ includeMetadataChanges: true }, snap => {
+        // Mensagens: só as 300 mais recentes (a conversa cresce sem parar e cada abertura do app conta leituras no Firebase).
+        const consulta = col === 'mensagens' ? fs.collection(col).orderBy('_o', 'desc').limit(300) : fs.collection(col);
+        desligar.push(consulta.onSnapshot({ includeMetadataChanges: true }, snap => {
           const lista = snap.docs.map(d => d.data()).sort((a, b) => (a._o || 0) - (b._o || 0));
           Object.keys(sinc).forEach(k => { if (k.indexOf(col + '/') === 0) delete sinc[k]; });
           snap.docs.forEach(d => { sinc[col + '/' + d.id] = estavel(d.data()); });
@@ -319,6 +321,16 @@
     },
     async preparar() { await ligar(); },
     async sair() { parar(); await auth.signOut(); },
+    /** Apaga a conversa inteira (inclusive as mensagens antigas que não estão carregadas). */
+    async apagarMensagens() {
+      const snap = await fs.collection('mensagens').get();
+      const refs = snap.docs.map(d => d.ref);
+      for (let i = 0; i < refs.length; i += 400) { const b = fs.batch(); refs.slice(i, i + 400).forEach(ref => b.delete(ref)); await b.commit(); }
+      Object.keys(sinc).forEach(k => { if (k.indexOf('mensagens/') === 0) delete sinc[k]; });
+      db.mensagens = [];
+      avisarMudanca();
+      return refs.length;
+    },
     async redefinirSenha(email) { await auth.sendPasswordResetEmail(String(email || '').trim()); },
     async chamar(fn, args) {
       await ligar();

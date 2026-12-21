@@ -4218,7 +4218,7 @@
         renderAll();
         if (novas.length) { mostrarBolhaChat(); showToast(`💬 ${novas.length} mensagem(ns) nova(s) no Juntos Somos Nozes 🥜`, 'info'); }
       });
-      if (window.SS_FS.vazio()) setTimeout(oferecerImportacao, 600);
+      // v7: a planilha foi aposentada; a cópia para o Firestore já foi feita.
     }
     function oferecerImportacao() {
       openModal(`
@@ -5616,6 +5616,26 @@
 
     let cfgListaSel = 'Categoria_Despesa';
 
+    /** Apaga todas as mensagens do chat (pede um 2º toque para confirmar). Não mexe em lançamentos. */
+    let apagarConversaArmado = 0;
+    async function apagarConversa(btn) {
+      if (Date.now() - apagarConversaArmado > 5000) {
+        apagarConversaArmado = Date.now();
+        btn.textContent = '⚠️ Toque de novo para apagar tudo';
+        setTimeout(() => { if (btn.isConnected && Date.now() - apagarConversaArmado >= 5000) btn.textContent = '🧹 Apagar a conversa'; }, 5100);
+        return;
+      }
+      apagarConversaArmado = 0;
+      btn.disabled = true; btn.textContent = 'Apagando...';
+      try {
+        const n = await window.SS_FS.apagarMensagens();
+        lsSet(LS_MSG_LIDAS, '[]');
+        appData = buildDashboardFromDb(window.SS_FS.db); renderAll();
+        showToast(`🧹 ${n} mensagem(ns) apagada(s).`, 'ok');
+      } catch (err) { showToast('Erro: ' + err.message, 'err'); }
+      finally { if (btn.isConnected) { btn.disabled = false; btn.textContent = '🧹 Apagar a conversa'; } }
+    }
+
     async function trocarSenhaFs() {
       try { await window.SS_FS.redefinirSenha(window.SS_FS.email()); showToast('📧 Enviei um e-mail para você criar uma senha nova.', 'ok'); }
       catch (err) { showToast('Erro: ' + err.message, 'err'); }
@@ -5645,7 +5665,7 @@
           <label class="pin-cfg-label">Conta: ${escapeHtml(window.SS_FS.email())}</label>
           <div class="pin-cfg-row" style="flex-wrap:wrap;">
             <button type="button" class="pin-cfg-btn" onclick="trocarSenhaFs()">🔑 Trocar senha</button>
-            <button type="button" class="pin-cfg-btn" onclick="oferecerImportacao()">📥 Copiar da planilha</button>
+            <button type="button" class="pin-cfg-btn" id="btnApagarMsgs" onclick="apagarConversa(this)">🧹 Apagar a conversa</button>
           </div>
         </div>` : `<form onsubmit="return saveCfg(event, 'PIN_Acesso', 'cfg_PIN');" class="pin-cfg-card">
           <label for="cfg_PIN" class="pin-cfg-label">Trocar PIN de acesso</label>

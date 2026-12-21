@@ -1,5 +1,5 @@
 /* Service worker do app Painel SS: recebe as notificações do Firebase e guarda a "casca" para abrir rápido. */
-const VERSAO_CASCA = 'painel-ss-v6-2';
+const VERSAO_CASCA = 'painel-ss-v7-0';
 // Leitores de PDF/foto (libs/): ficam guardados à parte e não são baixados de novo a cada atualização do app.
 const CACHE_LIBS = 'painel-ss-libs-v1';
 const ARQUIVOS = ['./', 'index.html', 'config.js', 'app-ponte.js', 'motor-firestore.js', 'leitor-local.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js', 'manifest.webmanifest',
